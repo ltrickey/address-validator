@@ -9,7 +9,7 @@
 --   1. User Selects a country from our supported countries to render a form
 --   2. SQL query: SELECT * FROM address_field_config WHERE country_code = ? ORDER BY display_order
 --   3. For fields with input_type = 'select':
---      SQL query: SELECT * FROM address_field_options WHERE country_code = ? AND generic_field_name = ? ORDER BY display_order
+--      SQL query: SELECT * FROM valid_administrative_areas WHERE country_code = ? AND generic_field_name = ? ORDER BY display_order
 --   4. Client-side: Render form, applying validation_pattern as a regex on the client.
 -- ============================================================================
 
@@ -34,10 +34,10 @@ CREATE TABLE address_field_config (
 );
 
 -- ---------------------------------------------------------------------------
--- Table: address_field_options
+-- Table: valid_administrative_areas
 -- Dropdown values for fields with input_type = 'select'.
 -- ---------------------------------------------------------------------------
-CREATE TABLE address_field_options (
+CREATE TABLE valid_administrative_areas (
     option_id           INT AUTO_INCREMENT PRIMARY KEY,
     country_code        CHAR(2) NOT NULL,
     generic_field_name  VARCHAR(50) NOT NULL,
@@ -55,7 +55,7 @@ CREATE TABLE address_field_options (
 -- ---------------------------------------------------------------------------
 CREATE TABLE valid_cities (
     country_code     CHAR(2) NOT NULL,
-    admin_area_code  VARCHAR(10) NOT NULL,   -- matches option_value in address_field_options
+    admin_area_code  VARCHAR(10) NOT NULL,   -- matches option_value in valid_administrative_areas
     city_name        VARCHAR(100) NOT NULL,
 
     PRIMARY KEY (country_code, admin_area_code, city_name)
@@ -91,7 +91,7 @@ VALUES
     ('US', 'postal_code',   'ZIP Code',          5, TRUE,  'text',   '98101',         '^\\d{5}(-\\d{4})?$',     'Enter a valid ZIP (e.g. 98101 or 98101-1234)', 10);
 
 -- US States + DC
-INSERT INTO address_field_options (country_code, generic_field_name, option_value, option_label, display_order) VALUES
+INSERT INTO valid_administrative_areas (country_code, generic_field_name, option_value, option_label, display_order) VALUES
     ('US', 'administrative_area', 'AL', 'Alabama', 1),
     ('US', 'administrative_area', 'AK', 'Alaska', 2),
     ('US', 'administrative_area', 'AZ', 'Arizona', 3),
@@ -208,7 +208,7 @@ VALUES
     ('CA', 'postal_code',   'Postal Code',               5, TRUE,  'text',   'K1A 0B1',       '^[A-Za-z]\\d[A-Za-z]\\s?\\d[A-Za-z]\\d$', 'Enter a valid postal code (e.g. K1A 0B1)', 7);
 
 -- Canadian Provinces and Territories
-INSERT INTO address_field_options (country_code, generic_field_name, option_value, option_label, display_order) VALUES
+INSERT INTO valid_administrative_areas (country_code, generic_field_name, option_value, option_label, display_order) VALUES
     ('CA', 'administrative_area', 'AB', 'Alberta', 1),
     ('CA', 'administrative_area', 'BC', 'British Columbia', 2),
     ('CA', 'administrative_area', 'MB', 'Manitoba', 3),
@@ -285,7 +285,7 @@ VALUES
     ('IN', 'postal_code',   'PIN Code',        5, TRUE,  'text',   '400001',                   '^\\d{6}$', 'Enter a valid 6-digit PIN code', 6);
 
 -- Indian States and Union Territories
-INSERT INTO address_field_options (country_code, generic_field_name, option_value, option_label, display_order) VALUES
+INSERT INTO valid_administrative_areas (country_code, generic_field_name, option_value, option_label, display_order) VALUES
     ('IN', 'administrative_area', 'AN', 'Andaman and Nicobar Islands', 1),
     ('IN', 'administrative_area', 'AP', 'Andhra Pradesh', 2),
     ('IN', 'administrative_area', 'AR', 'Arunachal Pradesh', 3),
@@ -394,7 +394,7 @@ ORDER BY display_order;
 
 -- 2. Get dropdown options for a specific select field
 SELECT option_value, option_label
-FROM address_field_options
+FROM valid_administrative_areas
 WHERE country_code = 'US'
   AND generic_field_name = 'administrative_area'
 ORDER BY display_order;
@@ -415,7 +415,7 @@ SELECT
     fo.option_label,
     fo.display_order AS option_order
 FROM address_field_config fc
-LEFT JOIN address_field_options fo
+LEFT JOIN valid_administrative_areas fo
     ON fc.country_code = fo.country_code
    AND fc.generic_field_name = fo.generic_field_name
 WHERE fc.country_code = 'IN'
