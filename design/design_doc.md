@@ -140,7 +140,7 @@ The `address_config` schema maps generic fields in `international_addresses` to 
 **Client workflow:**
 1. User selects a country from our supported countries to render a form
 2. SQL query: `SELECT * FROM address_field_config WHERE country_code = ? ORDER BY display_order`
-3. For fields with `input_type = 'select'`: `SELECT * FROM address_field_options WHERE country_code = ? AND generic_field_name = ? ORDER BY display_order`
+3. For fields with `input_type = 'select'`: `SELECT * FROM valid_administrative_areas WHERE country_code = ? AND generic_field_name = ? ORDER BY display_order`
 4. Client-side: Render form, applying `validation_pattern` as a regex on the client
 
 #### Table: address_field_config
@@ -165,12 +165,12 @@ CREATE TABLE address_field_config (
 );
 ```
 
-#### Table: address_field_options
+#### Table: valid_administrative_areas
 
 Dropdown values for fields with `input_type = 'select'`.
 
 ```sql
-CREATE TABLE address_field_options (
+CREATE TABLE valid_administrative_areas (
     option_id           INT AUTO_INCREMENT PRIMARY KEY,
     country_code        CHAR(2) NOT NULL,
     generic_field_name  VARCHAR(50) NOT NULL,
@@ -179,6 +179,36 @@ CREATE TABLE address_field_options (
     display_order       INT NOT NULL DEFAULT 0,
 
     UNIQUE KEY uq_country_field_value (country_code, generic_field_name, option_value)
+);
+```
+
+#### Table: valid_cities
+
+One row per valid city, keyed to a country and administrative area. Used for cascading validation: user picks admin area → city list populates.
+
+```sql
+CREATE TABLE valid_cities (
+    country_code     CHAR(2) NOT NULL,
+    admin_area_code  VARCHAR(10) NOT NULL,   -- matches option_value in valid_administrative_areas
+    city_name        VARCHAR(100) NOT NULL,
+
+    PRIMARY KEY (country_code, admin_area_code, city_name)
+);
+```
+
+#### Table: valid_streets
+
+One row per valid street, keyed to a country, admin area, and city. Used for cascading validation: user picks city → street list populates.
+
+```sql
+CREATE TABLE valid_streets (
+    street_id        INT AUTO_INCREMENT PRIMARY KEY,
+    country_code     CHAR(2) NOT NULL,
+    admin_area_code  VARCHAR(10) NOT NULL,
+    city_name        VARCHAR(100) NOT NULL,
+    street_name      VARCHAR(255) NOT NULL,
+
+    INDEX idx_street_lookup (country_code, admin_area_code, city_name)
 );
 ```
 
@@ -195,7 +225,7 @@ VALUES
     ('US', 'postal_code',        'ZIP Code',          5, TRUE,  'text',   '98101',       '^\\d{5}(-\\d{4})?$','Enter a valid ZIP (e.g. 98101 or 98101-1234)', 10);
 
 -- US States + DC
-INSERT INTO address_field_options (country_code, generic_field_name, option_value, option_label, display_order) VALUES
+INSERT INTO valid_administrative_areas (country_code, generic_field_name, option_value, option_label, display_order) VALUES
     ('US', 'administrative_area', 'AL', 'Alabama', 1),
     ('US', 'administrative_area', 'AK', 'Alaska', 2),
     ('US', 'administrative_area', 'AZ', 'Arizona', 3),
@@ -247,6 +277,55 @@ INSERT INTO address_field_options (country_code, generic_field_name, option_valu
     ('US', 'administrative_area', 'WV', 'West Virginia', 49),
     ('US', 'administrative_area', 'WI', 'Wisconsin', 50),
     ('US', 'administrative_area', 'WY', 'Wyoming', 51);
+
+-- US Cities (sample)
+INSERT INTO valid_cities (country_code, admin_area_code, city_name) VALUES
+    ('US', 'WA', 'Seattle'),
+    ('US', 'WA', 'Tacoma'),
+    ('US', 'WA', 'Spokane'),
+    ('US', 'WA', 'Bellevue'),
+    ('US', 'CA', 'Los Angeles'),
+    ('US', 'CA', 'San Francisco'),
+    ('US', 'CA', 'San Diego'),
+    ('US', 'CA', 'Sacramento'),
+    ('US', 'NY', 'New York'),
+    ('US', 'NY', 'Buffalo'),
+    ('US', 'NY', 'Albany'),
+    ('US', 'NY', 'Rochester');
+
+-- US Streets (sample)
+INSERT INTO valid_streets (country_code, admin_area_code, city_name, street_name) VALUES
+    ('US', 'WA', 'Seattle', '1st Ave'),
+    ('US', 'WA', 'Seattle', 'Pike St'),
+    ('US', 'WA', 'Seattle', 'Broadway'),
+    ('US', 'WA', 'Seattle', 'Rainier Ave S'),
+    ('US', 'WA', 'Tacoma', 'Pacific Ave'),
+    ('US', 'WA', 'Tacoma', '6th Ave'),
+    ('US', 'WA', 'Tacoma', 'S Tacoma Way'),
+    ('US', 'WA', 'Spokane', 'W Sprague Ave'),
+    ('US', 'WA', 'Spokane', 'N Division St'),
+    ('US', 'WA', 'Bellevue', 'Bellevue Way NE'),
+    ('US', 'WA', 'Bellevue', 'NE 8th St'),
+    ('US', 'CA', 'Los Angeles', 'Sunset Blvd'),
+    ('US', 'CA', 'Los Angeles', 'Hollywood Blvd'),
+    ('US', 'CA', 'Los Angeles', 'Wilshire Blvd'),
+    ('US', 'CA', 'San Francisco', 'Market St'),
+    ('US', 'CA', 'San Francisco', 'Mission St'),
+    ('US', 'CA', 'San Francisco', 'Lombard St'),
+    ('US', 'CA', 'San Diego', 'Broadway'),
+    ('US', 'CA', 'San Diego', 'Harbor Dr'),
+    ('US', 'CA', 'Sacramento', 'Capitol Mall'),
+    ('US', 'CA', 'Sacramento', 'J St'),
+    ('US', 'NY', 'New York', 'Broadway'),
+    ('US', 'NY', 'New York', '5th Ave'),
+    ('US', 'NY', 'New York', 'Wall St'),
+    ('US', 'NY', 'New York', 'Madison Ave'),
+    ('US', 'NY', 'Buffalo', 'Main St'),
+    ('US', 'NY', 'Buffalo', 'Delaware Ave'),
+    ('US', 'NY', 'Albany', 'State St'),
+    ('US', 'NY', 'Albany', 'Washington Ave'),
+    ('US', 'NY', 'Rochester', 'East Ave'),
+    ('US', 'NY', 'Rochester', 'Monroe Ave');
 ```
 
 #### Seed Data: Canada (CA)
@@ -262,7 +341,7 @@ VALUES
     ('CA', 'postal_code',        'Postal Code',          5, TRUE,  'text',   'K1A 0B1',       '^[A-Za-z]\\d[A-Za-z]\\s?\\d[A-Za-z]\\d$','Enter a valid postal code (e.g. K1A 0B1)',       7);
 
 -- Canadian Provinces and Territories
-INSERT INTO address_field_options (country_code, generic_field_name, option_value, option_label, display_order) VALUES
+INSERT INTO valid_administrative_areas (country_code, generic_field_name, option_value, option_label, display_order) VALUES
     ('CA', 'administrative_area', 'AB', 'Alberta', 1),
     ('CA', 'administrative_area', 'BC', 'British Columbia', 2),
     ('CA', 'administrative_area', 'MB', 'Manitoba', 3),
@@ -276,6 +355,53 @@ INSERT INTO address_field_options (country_code, generic_field_name, option_valu
     ('CA', 'administrative_area', 'QC', 'Quebec', 11),
     ('CA', 'administrative_area', 'SK', 'Saskatchewan', 12),
     ('CA', 'administrative_area', 'YT', 'Yukon', 13);
+
+-- Canadian Cities (sample)
+INSERT INTO valid_cities (country_code, admin_area_code, city_name) VALUES
+    ('CA', 'ON', 'Toronto'),
+    ('CA', 'ON', 'Ottawa'),
+    ('CA', 'ON', 'Mississauga'),
+    ('CA', 'ON', 'Hamilton'),
+    ('CA', 'BC', 'Vancouver'),
+    ('CA', 'BC', 'Victoria'),
+    ('CA', 'BC', 'Surrey'),
+    ('CA', 'BC', 'Burnaby'),
+    ('CA', 'QC', 'Montreal'),
+    ('CA', 'QC', 'Quebec City'),
+    ('CA', 'QC', 'Laval'),
+    ('CA', 'QC', 'Gatineau');
+
+-- Canadian Streets (sample)
+INSERT INTO valid_streets (country_code, admin_area_code, city_name, street_name) VALUES
+    ('CA', 'ON', 'Toronto', 'Yonge St'),
+    ('CA', 'ON', 'Toronto', 'Bay St'),
+    ('CA', 'ON', 'Toronto', 'Queen St W'),
+    ('CA', 'ON', 'Toronto', 'Bloor St W'),
+    ('CA', 'ON', 'Ottawa', 'Rideau St'),
+    ('CA', 'ON', 'Ottawa', 'Wellington St'),
+    ('CA', 'ON', 'Ottawa', 'Bank St'),
+    ('CA', 'ON', 'Mississauga', 'Hurontario St'),
+    ('CA', 'ON', 'Mississauga', 'Dundas St W'),
+    ('CA', 'ON', 'Hamilton', 'King St W'),
+    ('CA', 'ON', 'Hamilton', 'James St N'),
+    ('CA', 'BC', 'Vancouver', 'Granville St'),
+    ('CA', 'BC', 'Vancouver', 'Robson St'),
+    ('CA', 'BC', 'Vancouver', 'Main St'),
+    ('CA', 'BC', 'Victoria', 'Government St'),
+    ('CA', 'BC', 'Victoria', 'Douglas St'),
+    ('CA', 'BC', 'Surrey', 'King George Blvd'),
+    ('CA', 'BC', 'Surrey', 'Fraser Hwy'),
+    ('CA', 'BC', 'Burnaby', 'Kingsway'),
+    ('CA', 'BC', 'Burnaby', 'Hastings St'),
+    ('CA', 'QC', 'Montreal', 'Rue Sainte-Catherine'),
+    ('CA', 'QC', 'Montreal', 'Boulevard Saint-Laurent'),
+    ('CA', 'QC', 'Montreal', 'Rue Sherbrooke'),
+    ('CA', 'QC', 'Quebec City', 'Rue Saint-Jean'),
+    ('CA', 'QC', 'Quebec City', 'Boulevard Laurier'),
+    ('CA', 'QC', 'Laval', 'Boulevard des Laurentides'),
+    ('CA', 'QC', 'Laval', 'Boulevard Curé-Labelle'),
+    ('CA', 'QC', 'Gatineau', 'Boulevard Maloney'),
+    ('CA', 'QC', 'Gatineau', 'Rue Principale');
 ```
 
 #### Seed Data: India (IN)
@@ -291,7 +417,7 @@ VALUES
     ('IN', 'postal_code',        'PIN Code',        5, TRUE,  'text',   '400001',                      '^\\d{6}$',  'Enter a valid 6-digit PIN code',                  6);
 
 -- Indian States and Union Territories
-INSERT INTO address_field_options (country_code, generic_field_name, option_value, option_label, display_order) VALUES
+INSERT INTO valid_administrative_areas (country_code, generic_field_name, option_value, option_label, display_order) VALUES
     ('IN', 'administrative_area', 'AN', 'Andaman and Nicobar Islands', 1),
     ('IN', 'administrative_area', 'AP', 'Andhra Pradesh', 2),
     ('IN', 'administrative_area', 'AR', 'Arunachal Pradesh', 3),
@@ -328,6 +454,54 @@ INSERT INTO address_field_options (country_code, generic_field_name, option_valu
     ('IN', 'administrative_area', 'UP', 'Uttar Pradesh', 34),
     ('IN', 'administrative_area', 'UT', 'Uttarakhand', 35),
     ('IN', 'administrative_area', 'WB', 'West Bengal', 36);
+
+-- Indian Cities (sample)
+INSERT INTO valid_cities (country_code, admin_area_code, city_name) VALUES
+    ('IN', 'MH', 'Mumbai'),
+    ('IN', 'MH', 'Pune'),
+    ('IN', 'MH', 'Nagpur'),
+    ('IN', 'MH', 'Nashik'),
+    ('IN', 'KA', 'Bengaluru'),
+    ('IN', 'KA', 'Mysuru'),
+    ('IN', 'KA', 'Mangaluru'),
+    ('IN', 'KA', 'Hubli'),
+    ('IN', 'DL', 'New Delhi'),
+    ('IN', 'DL', 'Dwarka'),
+    ('IN', 'DL', 'Rohini'),
+    ('IN', 'DL', 'Saket');
+
+-- Indian Streets (sample)
+INSERT INTO valid_streets (country_code, admin_area_code, city_name, street_name) VALUES
+    ('IN', 'MH', 'Mumbai', 'Marine Drive'),
+    ('IN', 'MH', 'Mumbai', 'Linking Road'),
+    ('IN', 'MH', 'Mumbai', 'S V Road'),
+    ('IN', 'MH', 'Mumbai', 'Colaba Causeway'),
+    ('IN', 'MH', 'Pune', 'FC Road'),
+    ('IN', 'MH', 'Pune', 'JM Road'),
+    ('IN', 'MH', 'Pune', 'MG Road'),
+    ('IN', 'MH', 'Nagpur', 'Sitabuldi Main Rd'),
+    ('IN', 'MH', 'Nagpur', 'Wardha Rd'),
+    ('IN', 'MH', 'Nashik', 'College Rd'),
+    ('IN', 'MH', 'Nashik', 'Trimbak Rd'),
+    ('IN', 'KA', 'Bengaluru', 'MG Road'),
+    ('IN', 'KA', 'Bengaluru', 'Brigade Road'),
+    ('IN', 'KA', 'Bengaluru', 'Church Street'),
+    ('IN', 'KA', 'Bengaluru', '100 Feet Road'),
+    ('IN', 'KA', 'Mysuru', 'Sayyaji Rao Road'),
+    ('IN', 'KA', 'Mysuru', 'Dhanvantri Road'),
+    ('IN', 'KA', 'Mangaluru', 'Hampankatta Rd'),
+    ('IN', 'KA', 'Mangaluru', 'Lighthouse Hill Rd'),
+    ('IN', 'KA', 'Hubli', 'Lamington Rd'),
+    ('IN', 'KA', 'Hubli', 'Station Rd'),
+    ('IN', 'DL', 'New Delhi', 'Rajpath'),
+    ('IN', 'DL', 'New Delhi', 'Janpath'),
+    ('IN', 'DL', 'New Delhi', 'Connaught Place'),
+    ('IN', 'DL', 'Dwarka', 'Sector 10 Main Rd'),
+    ('IN', 'DL', 'Dwarka', 'Sector 21 Main Rd'),
+    ('IN', 'DL', 'Rohini', 'Outer Ring Rd'),
+    ('IN', 'DL', 'Rohini', 'Sector 3 Main Rd'),
+    ('IN', 'DL', 'Saket', 'Press Enclave Marg'),
+    ('IN', 'DL', 'Saket', 'Mehrauli-Badarpur Rd');
 ```
 
 #### Example Queries
@@ -351,7 +525,7 @@ ORDER BY display_order;
 
 -- 2. Get dropdown options for a specific select field
 SELECT option_value, option_label
-FROM address_field_options
+FROM valid_administrative_areas
 WHERE country_code = 'US'
   AND generic_field_name = 'administrative_area'
 ORDER BY display_order;
@@ -372,11 +546,26 @@ SELECT
     fo.option_label,
     fo.display_order AS option_order
 FROM address_field_config fc
-LEFT JOIN address_field_options fo
+LEFT JOIN valid_administrative_areas fo
     ON fc.country_code = fo.country_code
    AND fc.generic_field_name = fo.generic_field_name
 WHERE fc.country_code = 'IN'
 ORDER BY fc.display_order, fo.display_order;
+
+-- 4. Get cities for a given country + administrative area (cascading dropdown)
+SELECT city_name
+FROM valid_cities
+WHERE country_code = 'US'
+  AND admin_area_code = 'WA'
+ORDER BY city_name;
+
+-- 5. Get streets for a given country + admin area + city (cascading dropdown)
+SELECT street_name
+FROM valid_streets
+WHERE country_code = 'US'
+  AND admin_area_code = 'WA'
+  AND city_name = 'Seattle'
+ORDER BY street_name;
 ```
 
 ---
