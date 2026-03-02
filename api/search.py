@@ -1,9 +1,3 @@
-"""
-Search API for Address Validation
-This API is used to search for an address in the address table.
-"""
-
-
 from fastapi import FastAPI         #import the FastAPI library
 from fastapi.responses import JSONResponse  #import the JSONResponse class
 
