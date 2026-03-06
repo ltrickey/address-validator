@@ -280,6 +280,12 @@ Returns a list of all countries.
 GET /v1/countries
 ```
 
+**Note:** corresponds to Database Query: 
+```sql
+SELECT COUNTRIES
+```
+
+
 **Response — 200 OK**
 ```json
 {
@@ -349,6 +355,11 @@ Returns all cities within a given administrative area.
 GET /v1/admin_areas/WA/cities
 ```
 
+**Note:** corresponds to Database Query: 
+```sql
+SELECT CITIES WHERE ADMIN_AREA = "WA"
+```
+
 **Response — 200 OK**
 ```json
 {
@@ -359,9 +370,6 @@ GET /v1/admin_areas/WA/cities
     ...]
 }
 ```
-
-
-
 
 ### Streets
 
@@ -381,7 +389,10 @@ Returns streets filtered by any combination of query parameters. All parameters 
 **Example Requests**
 ```
 GET /v2/streets?country_id=US&admin_area_id=WA&city_id=seattle
-GET /v2/streets?postal_code=98101
+```
+**Note:** corresponds to Database Query: 
+```sql
+#TODO: NOT SURE WHAT THE QUERY SHOULD BE.  MAYBE WE DO NEED DUPLICATED DATA IN CONFIG TABLE?
 ```
 
 **Response — 200 OK**
