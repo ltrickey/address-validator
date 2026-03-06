@@ -13,138 +13,426 @@ source .venv/bin/activate  # On macOS/Linux
 ```bash
 pip install -r requirements.txt
 ```
-//TODO: Update API config based on additional calls for /admin_area, city, street
-// TODO: how handle pagination DO IT AT API LEVEL
-
-https://fastapi.tiangolo.com/tutorial/sql-databases/
-https://uriyyo-fastapi-pagination.netlify.app/
 
 ## Running Locally
+
+The project has two FastAPI apps that run as separate services on different ports:
+
+| App | File | Default Port |
+|-----|------|-------------|
+| Address API | `address.py` | 8000 |
+| Config API | `config.py` | 8001 |
+
+Run each in its own terminal tab with auto-reload enabled for development:
+
+```bash
+# Terminal 1 — Address API
+fastapi dev address.py --port 8000
+
+# Terminal 2 — Config API
+fastapi dev config.py --port 8001
+```
+
+`fastapi dev` enables hot reload so the server restarts automatically when you save changes.
+
+Interactive docs (Swagger UI) are available at:
+- Address API: `http://localhost:8000/docs`
+- Config API: `http://localhost:8001/docs`
+
+## Deploying to Production
+
+### Overview
+
+In production, `fastapi dev` is replaced by a production-grade ASGI server — [Uvicorn](https://www.uvicorn.org/) is the standard choice and is already included with `fastapi[standard]`. Both apps run as separate processes, typically behind a reverse proxy like Nginx.
+
+### Running with Uvicorn directly
+
+```bash
+# Address API
+uvicorn address:app --host 0.0.0.0 --port 8000 --workers 4
+
+# Config API
+uvicorn config:app --host 0.0.0.0 --port 8001 --workers 4
+```
+
+- `address:app` refers to the `app` variable inside `address.py` (same pattern for `config:app`)
+- `--host 0.0.0.0` makes the service reachable externally (not just localhost)
+- `--workers 4` runs multiple processes to handle concurrent requests; a common starting point is `(2 × CPU cores) + 1`
+
+### Process Management with systemd (Linux server)
+
+To keep both services running after reboots or crashes, create a systemd unit file for each.
+
+**`/etc/systemd/system/address-api.service`**
+```ini
+[Unit]
+Description=Address API
+After=network.target
+
+[Service]
+User=www-data
+WorkingDirectory=/path/to/address_verification_repo/api
+ExecStart=/path/to/address_verification_repo/api/.venv/bin/uvicorn address:app --host 0.0.0.0 --port 8000 --workers 4
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+**`/etc/systemd/system/config-api.service`**
+```ini
+[Unit]
+Description=Config API
+After=network.target
+
+[Service]
+User=www-data
+WorkingDirectory=/path/to/address_verification_repo/api
+ExecStart=/path/to/address_verification_repo/api/.venv/bin/uvicorn config:app --host 0.0.0.0 --port 8001 --workers 4
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Enable and start both services:
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable address-api config-api
+sudo systemctl start address-api config-api
+```
+
+### Nginx Reverse Proxy (optional but recommended)
+
+Running Nginx in front of both services lets you serve both under the same domain with clean URL paths, handle TLS/HTTPS, and add rate limiting.
+
+```nginx
+server {
+    listen 80;
+    server_name your-domain.com;
+
+    location /api/address/ {
+        proxy_pass http://127.0.0.1:8000/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    location /api/config/ {
+        proxy_pass http://127.0.0.1:8001/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}
+```
+
+### Docker (alternative to systemd)
+
+If the team prefers containers, each app can be run as a Docker container.
+
+**`Dockerfile`** (shared, pass the app file as a build arg or env var)
+```dockerfile
+FROM python:3.13-slim
+
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+
+CMD ["uvicorn", "address:app", "--host", "0.0.0.0", "--port", "8000"]
+```
+
+Run both containers:
+```bash
+docker build -t address-api .
+docker run -d -p 8000:8000 --name address-api address-api
+
+# Override the CMD for the config app using the same image
+docker run -d -p 8001:8001 --name config-api address-api \
+  uvicorn config:app --host 0.0.0.0 --port 8001
+```
 
 ## Testing
 
 ## API Design
-These are our publically available endpints for our front end client
 
+These are the publicly available endpoints for the front end client.
 
-1. Get Country Configuration 
+---
 
-GET /config/{countryName}
+### Configuration
 
-Description - Returns the address format configuration for a specific country. This enables the UI to dynamically render the correct address form.
+#### 1. Health Check
 
+`GET /` or `GET /health-check`
 
-Example Request - GET /api/v1/config/USA
+Returns the health status of the config API.
 
+**Example Request**
+```
+GET /health-check
+```
 
-Response - 200 OK
+**Response — 200 OK**
+```json
+{
+  "healthCheck": "OK"
+}
+```
+
+---
+
+#### 2. Get Country Configuration
+
+`GET /v1/config/{countryCode}`
+
+Returns the address format configuration for a specific country. This enables the UI to dynamically render the correct address form fields for that country.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `countryCode` | string | Yes | Two-letter country code (e.g. `US`) |
+
+**Example Request**
+```
+GET /v1/config/US
+```
+
+**Response — 200 OK**
+```json
 {
   "country": "USA",
   "fields": [
-   {
-"generic_field_name": "addressLine1", 
-“display_label”: “Street Address”, 
-“display_order”: 1, 
-“is_required”: true, 
-“input_type”: “text”, 
-“placeholder”: “123 Main St”,
-“validation_pattern”: NULL,
-“validation_message”: NULL, 
-“max_length”: 255
-   },
-   {
-"generic_field_name": "addressLine2", 
-“display_label”: “Apt / Suite / Unit”, 
-“display_order”: 2, 
-“is_required”: false, 
-“input_type”: “text”, 
-“placeholder”: “Apt 4B”,
-“validation_pattern”: NULL,
-“validation_message”: NULL, 
-“max_length”: 255
-     },
     {
-"generic_field_name": "'city'", 
-“display_label”: “City”, 
-“display_order”: 3, 
-“is_required”: true, 
-“input_type”: “text”, 
-“placeholder”: “Seattle”,
-“validation_pattern”: NULL,
-“validation_message”: NULL, 
-“max_length”: 100
-     },
+      "generic_field_name": "addressLine1",
+      "display_label": "Street Address",
+      "display_order": 1,
+      "is_required": true,
+      "input_type": "text",
+      "placeholder": "123 Main St",
+      "validation_pattern": null,
+      "validation_message": null,
+      "max_length": 255
+    },
     {
-"generic_field_name": “administrative_area”, 
-“display_label”: “'State'”, 
-“display_order”: 4, 
-“is_required”: true, 
-“input_type”: “select”, #indicates drop down menu 
-“placeholder”: NULL,
-“validation_pattern”: NULL,
-“validation_message”: “Please select a state”, 
-“max_length”: NULL
-     },
+      "generic_field_name": "addressLine2",
+      "display_label": "Apt / Suite / Unit",
+      "display_order": 2,
+      "is_required": false,
+      "input_type": "text",
+      "placeholder": "Apt 4B",
+      "validation_pattern": null,
+      "validation_message": null,
+      "max_length": 255
+    },
     {
-"generic_field_name": “postal_code”, 
-“display_label”: “Zip Code”, 
-“display_order”: 5, 
-“is_required”: true, 
-“input_type”: “text”,
-“placeholder”: “98101”,
-“validation_pattern”: “^\\d{5}(-\\d{4})?$”,
-“validation_message”: 'Enter a valid ZIP (e.g. 98101 or 98101-1234)', 
-“max_length”: 10
-     },
- 	 ],
+      "generic_field_name": "city",
+      "display_label": "City",
+      "display_order": 3,
+      "is_required": true,
+      "input_type": "text",
+      "placeholder": "Seattle",
+      "validation_pattern": null,
+      "validation_message": null,
+      "max_length": 100
+    },
+    {
+      "generic_field_name": "administrative_area",
+      "display_label": "State",
+      "display_order": 4,
+      "is_required": true,
+      "input_type": "select",
+      "placeholder": null,
+      "validation_pattern": null,
+      "validation_message": "Please select a state",
+      "max_length": null
+    },
+    {
+      "generic_field_name": "postal_code",
+      "display_label": "Zip Code",
+      "display_order": 5,
+      "is_required": true,
+      "input_type": "text",
+      "placeholder": "98101",
+      "validation_pattern": "^\\d{5}(-\\d{4})?$",
+      "validation_message": "Enter a valid ZIP (e.g. 98101 or 98101-1234)",
+      "max_length": 10
+    }
+  ]
 }
+```
+
+| Status | Meaning |
+|--------|---------|
+| 404 | Country configuration not found |
+| 400 | Invalid country code |
+
+---
+
+### Countries
+
+#### 1. Get All Countries
+
+`GET /v1/countries`
+
+Returns a list of all countries.
+
+**Example Request**
+```
+GET /v1/countries
+```
+
+**Response — 200 OK**
+```json
+{
+  "countries": ["US", "CA", "IN"]
+}
+```
+
+---
 
 
-Error Responses:
-Status
-Meaning
-404
-Country configuration not found
-400
-Invalid country name
+
+| Status | Meaning |
+|--------|---------|
+| 404 | Country not found |
+
+---
+
+### Administrative Areas
+
+#### 3. Get All Admin Areas for a Country
+
+`GET /v1/countries/{country_id}/admin_areas`
+
+Returns all administrative areas (states, provinces, etc.) for a given country.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `country_id` | string | Yes | Country identifier (e.g. `US`) |
+
+**Example Request**
+```
+GET /v1/countries/US/admin_areas
+```
+
+**Note:** corresponds to Database Query: 
+```sql
+SELECT ADMIN_AREAS WHERE COUNTRY_ID = "US"
+```
+
+**Response — 200 OK**
+```json
+{
+  "admin_areas": [
+    "Alabama", 
+    "Alaska", 
+    "Arizona",
+    ...]
+}
+```
+
+---
+
+### Cities
+
+#### 5. Get All Cities for an Admin Area
+
+`GET /v1/admin_areas/{admin_area_id}/cities`
+
+Returns all cities within a given administrative area.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `admin_area_id` | string | Yes | Admin area identifier (e.g. `WA`) |
+
+**Example Request**
+```
+GET /v1/admin_areas/WA/cities
+```
+
+**Response — 200 OK**
+```json
+{
+  "cities": [
+    "Seattle", 
+    "Tacoma", 
+    "Bellevue",
+    ...]
+}
+```
 
 
 
-2. Search Addresses
 
-GET /address
+### Streets
 
-Description - Searches addresses using flexible query parameters. Supports country specific and cross country lookup.
+#### 7. Search Streets
 
+`GET /v2/streets`
 
-Example Requests
-Search by country
-GET /api/v1/address?country=USA
-Search by name + country
-GET /api/v1/address?country=USA&name=John
-Cross country search
-GET /api/v1/address?postalCode=98101
+Returns streets filtered by any combination of query parameters. All parameters are optional but at least one should be provided.
 
-Response - 200 OK
-[
-  {
-    "name": "John Doe",
-    "country": "USA",
-    "addressLine1": "123 Main St",
-    "city": "Seattle",
-    "stateProvince": "WA",
-    "postalCode": "98101"
-  }
-]
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `country_id` | string | No | Filter by country (e.g. `US`) |
+| `admin_area_id` | string | No | Filter by administrative area (e.g. `WA`) |
+| `city_id` | string | No | Filter by city (e.g. `seattle`) |
+| `postal_code` | string | No | Filter by postal code (e.g. `98101`) |
 
+**Example Requests**
+```
+GET /v2/streets?country_id=US&admin_area_id=WA&city_id=seattle
+GET /v2/streets?postal_code=98101
+```
 
-Status
-Meaning
-400
-No search parameters provided
-404
-No matching addresses
-500
-Internal server error
+**Response — 200 OK**
+```json
+{
+  "streets": "all"
+}
+```
 
+| Status | Meaning |
+|--------|---------|
+| 400 | No search parameters provided |
+| 404 | No matching streets found |
 
+---
+
+### Addresses
+
+#### 8. Search Addresses
+
+`GET /v1/address`
+
+Searches addresses using flexible query parameters. Supports country-specific and cross-country lookup. All parameters are optional but at least one should be provided.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `name` | string | No | Name associated with the address |
+| `address_line1` | string | No | Primary street address |
+| `address_line2` | string | No | Secondary address info (apt, suite, etc.) |
+| `city_id` | string | No | City identifier |
+| `admin_area_id` | string | No | Administrative area identifier |
+| `country_id` | string | No | Country identifier |
+| `postal_code` | string | No | Postal / ZIP code |
+
+**Example Requests**
+```
+GET /v1/address?country_id=US
+GET /v1/address?country_id=US&admin_area_id=WA&city_id=seattle
+GET /v1/address?postal_code=98101
+GET /v1/address?name=John%20Doe&country_id=US
+```
+
+**Response — 200 OK**
+```json
+{
+  "address": "John Doe 123 Main St Seattle WA US 98101"
+}
+```
+
+| Status | Meaning |
+|--------|---------|
+| 400 | No search parameters provided |
+| 404 | No matching addresses found |
+| 500 | Internal server error |
