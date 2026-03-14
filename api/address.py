@@ -1,6 +1,9 @@
 from fastapi import FastAPI, Query, HTTPException
 from fastapi.responses import JSONResponse
 from typing import Optional
+from dal.address_dal import AddressDAL
+
+address_dal = AddressDAL()
 
 
 app = FastAPI(
@@ -96,9 +99,12 @@ def get_address(
     # TODO: replace with DAL call, e.g.:
     #   result = address_dal.search(filters=parts, limit=limit, offset=offset)
     #   return {"data": result["data"], "total": result["total"], "limit": limit, "offset": offset}
+
+    result = address_dal.search(parts, limit, offset)
+
     return {
-        "data": [{"address": " ".join(parts)}],
-        "total": 1,
-        "limit": limit,
-        "offset": offset,
+    "data": result["data"],
+    "total": result["total"],
+    "limit": limit,
+    "offset": offset
     }

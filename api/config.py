@@ -1,4 +1,7 @@
 from fastapi import FastAPI
+from dal.config_dal import ConfigDAL
+
+config_dal = ConfigDAL()
 
 
 app = FastAPI(
@@ -35,6 +38,6 @@ def get_config(countryCode: str):
 
     - **countryCode**: The two letter code of the country for which to retrieve the configuration
     """
-    return {"config": countryCode}
-
-
+    
+    config = config_dal.get_config(countryCode)
+    return {"config": config}
