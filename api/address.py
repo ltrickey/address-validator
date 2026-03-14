@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Query, HTTPException
 from fastapi.responses import JSONResponse
 from typing import Optional
 
@@ -68,13 +68,37 @@ def get_address(
     name: Optional[str] = None,
     address_line1: Optional[str] = None,
     address_line2: Optional[str] = None,
-    city_id: Optional[str] = None,    
+    city_id: Optional[str] = None,
     admin_area_id: Optional[str] = None,
     country_id: Optional[str] = None,   #TODO: could also be list of countries
     postal_code: Optional[str] = None,
+    limit: int = Query(default=25, ge=1, le=100, description="Number of results to return (max 100)"),
+    offset: int = Query(default=0, ge=0, description="Number of results to skip"),
 ):
     """
     Query for a list of addresses that match the query parameters.
+
+    Pagination:
+    - limit: number of results per page (default 25, max 100)
+    - offset: number of results to skip (default 0)
+
+    DAL contract: the API will pass `limit` and `offset` as integers directly to the
+    DAL search method. The DAL is responsible for applying these to the underlying query
+    (e.g. SQL LIMIT/OFFSET) and returning a dict with:
+        {
+            "data": list[Address],   # the page of results
+            "total": int             # total matching rows (for client-side paging math)
+        }
+    The API will not re-validate or transform these values before passing them.
     """
     parts = [p for p in [name, address_line1, address_line2, city_id, admin_area_id, country_id, postal_code] if p]
-    return {"address": " ".join(parts)}
+
+    # TODO: replace with DAL call, e.g.:
+    #   result = address_dal.search(filters=parts, limit=limit, offset=offset)
+    #   return {"data": result["data"], "total": result["total"], "limit": limit, "offset": offset}
+    return {
+        "data": [{"address": " ".join(parts)}],
+        "total": 1,
+        "limit": limit,
+        "offset": offset,
+    }

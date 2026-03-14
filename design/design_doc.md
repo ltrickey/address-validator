@@ -193,6 +193,21 @@ The **Decorator Pattern** enables the dynamic attachment of new functionality to
 
 We chose to implement this design pattern based on our system requirements: the Search Service must provide users with the ability to search through highly variable combinations of inputs, namely supporting searches through full or partial name, full or partial address. Constructing static database queries to handle every possible combination of these search parameters would yield complex and convoluted code. The Decorator Pattern at runtime is going to be used to dynamically create and modify search queries. The base object will be the search query for the address requested via the `GET /address` request. The system will use the user's input, determine which of the input parameters correspond to filters (name, street, country), and generate a new search query by appending Decorators corresponding to the filters associated with their request. As a result, the Decorators will ensure that the correct search query is efficiently created in order to facilitate fast and accurate retrieval of data from multiple countries.
 
+##### Pagination Strategy
+
+Offset/limit pagination was chosen over cursor-based (keyset) pagination for the `GET /v1/address` search endpoint.
+
+**Offset/limit** works by accepting two integer parameters — `limit` (how many results to return) and `offset` (how many results to skip) — and translating them directly to a SQL `LIMIT`/`OFFSET` clause. The response includes `total` (total matching rows), `data` (the current page), `limit`, and `offset`, giving clients everything needed to calculate page count and navigate forward or backward.
+
+**Cursor-based pagination** was considered but rejected. It uses an opaque token encoding the last seen row's ID, translating to `WHERE id > :last_id LIMIT n`. While it performs better at scale and avoids result-shifting when data changes, it does not support random page access and is meaningfully more complex to implement.
+
+**Why offset/limit is the right fit here:**
+- Address data is relatively static (infrequent writes), which eliminates the primary weakness of offset pagination — results shifting between pages mid-session.
+- The system requires the UI to display page numbers and support jumping to arbitrary pages, which cursor-based pagination cannot support.
+- The implementation complexity of cursor-based pagination is not justified given the data characteristics.
+
+**Caching at the DAL:** Because address data changes infrequently, the Data Access Layer (DAL) is the appropriate place to cache paginated results. The full set of filter parameters plus `limit` and `offset` forms the cache key. The `total` count (which requires a separate `COUNT(*)` query) is especially valuable to cache since it almost never changes. The API layer does not cache — it passes `limit` and `offset` directly to the DAL without transformation.
+
 ##### Rejected Design Patterns
 
 The **State Pattern** was also considered for handling the form progress of the user, but it was rejected because our REST API is stateless, and the statefulness that would be introduced by storing server-side session state would undermine our capacity to efficiently handle the necessary 1,000 concurrent requests.
@@ -493,19 +508,47 @@ GET /api/v1/address?country=USA&name=John
 GET /api/v1/address?postalCode=98101
 ```
 
+**Query Parameters:**
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `name` | string | No | Name associated with the address |
+| `address_line1` | string | No | Primary street address |
+| `address_line2` | string | No | Secondary address info (apt, suite, etc.) |
+| `city_id` | string | No | City identifier |
+| `admin_area_id` | string | No | Administrative area identifier |
+| `country_id` | string | No | Country identifier |
+| `postal_code` | string | No | Postal / ZIP code |
+| `limit` | integer | No | Results per page. Default: `25`. Max: `100`. |
+| `offset` | integer | No | Results to skip. Default: `0`. |
+
 **Response — 200 OK:**
 
 ```json
-[
-  {
-    "name": "John Doe",
-    "country": "USA",
-    "addressLine1": "123 Main St",
-    "city": "Seattle",
-    "stateProvince": "WA",
-    "postalCode": "98101"
-  }
-]
+{
+  "data": [
+    {
+      "name": "John Doe",
+      "country_id": "US",
+      "address_line1": "123 Main St",
+      "address_line2": null,
+      "city_id": "seattle",
+      "admin_area_id": "WA",
+      "postal_code": "98101"
+    }
+  ],
+  "total": 142,
+  "limit": 25,
+  "offset": 0
+}
+```
+
+The `total` field is the count of all matching rows regardless of pagination. Clients can use `total`, `limit`, and `offset` to calculate navigation:
+
+```
+total_pages = ceil(total / limit)
+has_next    = offset + limit < total
+next_offset = offset + limit
 ```
 
 **Error Responses:**
@@ -514,6 +557,7 @@ GET /api/v1/address?postalCode=98101
 |--------|---------|
 | 400 | No search parameters provided |
 | 404 | No matching addresses |
+| 422 | Invalid pagination parameters (e.g. limit > 100) |
 | 500 | Internal server error |
 
 ---

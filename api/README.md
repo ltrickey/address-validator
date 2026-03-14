@@ -417,6 +417,8 @@ GET /v2/streets?country_id=US&admin_area_id=WA&city_id=seattle
 
 Searches addresses using flexible query parameters. Supports country-specific and cross-country lookup. All parameters are optional but at least one should be provided.
 
+Results are paginated. Use `limit` and `offset` to page through large result sets.
+
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `name` | string | No | Name associated with the address |
@@ -426,6 +428,8 @@ Searches addresses using flexible query parameters. Supports country-specific an
 | `admin_area_id` | string | No | Administrative area identifier |
 | `country_id` | string | No | Country identifier |
 | `postal_code` | string | No | Postal / ZIP code |
+| `limit` | integer | No | Number of results to return. Default: `25`. Max: `100`. |
+| `offset` | integer | No | Number of results to skip. Default: `0`. |
 
 **Example Requests**
 ```
@@ -435,10 +439,56 @@ GET /v1/address?postal_code=98101
 GET /v1/address?name=John%20Doe&country_id=US
 ```
 
+**Example Requests with Pagination**
+```
+# First page (results 1–25)
+GET /v1/address?country_id=US&admin_area_id=WA&limit=25&offset=0
+
+# Second page (results 26–50)
+GET /v1/address?country_id=US&admin_area_id=WA&limit=25&offset=25
+
+# Smaller page size
+GET /v1/address?city_id=seattle&limit=10&offset=0
+```
+
 **Response — 200 OK**
 ```json
 {
-  "address": "John Doe 123 Main St Seattle WA US 98101"
+  "data": [
+    {
+      "name": "John Doe",
+      "address_line1": "123 Main St",
+      "address_line2": null,
+      "city_id": "seattle",
+      "admin_area_id": "WA",
+      "country_id": "US",
+      "postal_code": "98101"
+    }
+  ],
+  "total": 142,
+  "limit": 25,
+  "offset": 0
+}
+```
+
+The `total` field is the count of all matching rows regardless of pagination. Clients can use `total`, `limit`, and `offset` to calculate page count and determine whether more results exist:
+
+```
+total_pages = ceil(total / limit)
+has_next    = offset + limit < total
+next_offset = offset + limit
+```
+
+#### Pagination Strategy
+
+Address data is relatively static (infrequent writes), so results are safe to cache at the DAL layer using the full query + pagination params as the cache key (not implemented but could be in future). 
+The API layer does not cache — it passes `limit` and `offset` directly to the DAL.
+
+**DAL contract:** the DAL `search` method must accept `limit: int` and `offset: int` alongside the filter parameters, and return:
+```json
+{
+  "data": [ ...list of address objects... ],
+  "total": <total matching row count>
 }
 ```
 
@@ -446,4 +496,5 @@ GET /v1/address?name=John%20Doe&country_id=US
 |--------|---------|
 | 400 | No search parameters provided |
 | 404 | No matching addresses found |
+| 422 | Invalid pagination parameters (e.g. limit > 100) |
 | 500 | Internal server error |
