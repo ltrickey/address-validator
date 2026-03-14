@@ -1,4 +1,4 @@
-@startuml
+@startuml MultiCountryCrossSearch
 title Multi-Country Address Search (UI → API → Backend → Database)
 
 actor User
@@ -20,53 +20,39 @@ UI -> UI : Store selected country list
 User -> UI : Type partial name "James"
 
 UI -> API : GET /v1/address?name=James&countries=US,CA
-API -> Logic : Determine search type = NAME
-Logic -> DB : SELECT name\nFROM international_addresses\nWHERE country_code IN ('US','CA')\nAND name LIKE 'James%'
-DB --> Logic : matching names
-Logic --> API : name suggestions
-API --> UI : return names
+API -> Logic : name search across selected countries
+Logic -> DB : SELECT *\nFROM international_addresses\nWHERE MATCH(name)\nAGAINST('James*' IN BOOLEAN MODE)\nAND country_code IN ('US','CA')\nLIMIT 25 OFFSET 0
 
-UI -> User : Show dropdown suggestions\n(names only)
+note right of DB
+  Uses FULLTEXT index idx_ft.
+  Boolean mode with trailing *
+  matches any name starting with 'James'.
+end note
 
+DB --> Logic : matching records
+Logic --> API : results
+API --> UI : paginated address list
 
-== Select Name Result ==
-
-User -> UI : Select "James Carter"
-
-UI -> API : GET /v1/address?name=James Carter
-API -> Logic : Fetch full record
-Logic -> DB : SELECT *\nFROM international_addresses\nWHERE name='James Carter'
-DB --> Logic : full address record
-Logic --> API : address result
-API --> UI : return full address
-
-UI -> User : Display complete address\n(name + address + postal code)
+UI -> User : Display matching results
 
 
 == Address Search Interaction ==
 
-User -> UI : Type partial address "123"
+User -> UI : Type partial address "123 Queen"
 
-UI -> API : GET /v1/address?addressLine1=123&countries=US,IN
-API -> Logic : Determine search type = ADDRESS
-Logic -> DB : SELECT address_line1\nFROM international_addresses\nWHERE country_code IN ('US','IN')\nAND address_line1 LIKE '123%'
-DB --> Logic : matching addresses
-Logic --> API : address suggestions
-API --> UI : return addresses
+UI -> API : GET /v1/address?address=123 Queen&countries=US,IN
+API -> Logic : address text search across selected countries
+Logic -> DB : SELECT *\nFROM international_addresses\nWHERE MATCH(street_name, street_number,\ncity, administrative_area)\nAGAINST('123 Queen*' IN BOOLEAN MODE)\nAND country_code IN ('US','IN')\nLIMIT 25 OFFSET 0
 
-UI -> User : Show dropdown suggestions\n(address only)
+note right of DB
+  Same FULLTEXT index idx_ft.
+  Multi-word input matches tokens
+  across any of the indexed columns.
+end note
 
+DB --> Logic : matching records
+Logic --> API : results
+API --> UI : paginated address list
 
-== Select Address Result ==
-
-User -> UI : Select address from dropdown
-
-UI -> API : GET /v1/address?addressLine1=selected
-API -> Logic : Fetch full record
-Logic -> DB : SELECT *\nFROM international_addresses\nWHERE address_line1=?
-DB --> Logic : full address
-Logic --> API : address object
-API --> UI : return address
-
-UI -> User : Display full address\nwith name
+UI -> User : Display matching results
 @enduml
