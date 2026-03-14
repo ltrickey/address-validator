@@ -1,0 +1,139 @@
+@startuml
+title Dynamic Address Form Interaction (UI → API → Backend → Database)
+
+actor User
+participant "UI (React Address Form)" as UI
+participant "API Layer (FastAPI)" as API
+participant "Backend Logic" as Logic
+database "MySQL Database\ninternational_addresses\naddress_field_config" as DB
+
+
+== Load Address Form ==
+
+User -> UI : Open Address Form
+
+UI -> API : GET /v1/countries
+API -> Logic : process request
+Logic -> DB : SELECT DISTINCT country_code\nFROM international_addresses
+DB --> Logic : country list
+Logic --> API : countries
+API --> UI : return countries
+
+UI -> User : Display Country dropdown
+
+
+== Country Field Interaction ==
+
+User -> UI : Select Country (US / CA / IN)
+
+UI -> API : GET /v1/config/{countryCode}
+API -> Logic : retrieve form configuration
+Logic -> DB : SELECT * FROM address_field_config\nWHERE country_code = ?
+DB --> Logic : field configuration
+Logic --> API : form metadata
+API --> UI : configuration
+
+UI -> UI : Render dynamic form fields
+
+
+== State / Province Field Interaction ==
+
+User -> UI : Select State / Province
+
+UI -> API : GET /v1/countries/{country}/admin_areas
+API -> Logic : validate country
+Logic -> DB : SELECT DISTINCT administrative_area\nFROM international_addresses\nWHERE country_code = ?
+DB --> Logic : state/province list
+Logic --> API : admin areas
+API --> UI : return list
+
+UI -> User : Populate dropdown
+
+
+== City Field Interaction ==
+
+User -> UI : Select City
+
+UI -> API : GET /v1/admin_areas/{admin_area}/cities
+API -> Logic : validate admin area
+Logic -> DB : SELECT DISTINCT city\nFROM international_addresses\nWHERE administrative_area = ?
+DB --> Logic : city list
+Logic --> API : cities
+API --> UI : return cities
+
+UI -> User : Populate City dropdown
+
+
+== Street Name Interaction ==
+
+User -> UI : Type Street Name (Queen St W)
+
+UI -> API : GET /v1/address?city=Toronto&addressLine1=Queen
+API -> Logic : Build street name autocomplete query
+Logic -> DB : SELECT DISTINCT address_line1\nFROM international_addresses\nWHERE city=?\nAND address_line1 LIKE '%Queen%'
+DB --> Logic : matching street addresses
+Logic --> API : street suggestions
+API --> UI : suggestions
+
+UI -> User : Show dropdown\nStreet Name suggestions
+
+
+== Street Number Interaction (US / CA only) ==
+
+User -> UI : Enter / Select Street Number
+
+UI -> API : GET /v1/address?city=Toronto&streetName=Queen St W
+
+API -> Logic : Extract street numbers\nfrom address_line1
+
+Logic -> DB : SELECT address_line1\nFROM international_addresses\nWHERE city=?\nAND address_line1 LIKE '%Queen St W%'
+
+DB --> Logic : address list
+
+Logic -> Logic : Parse street numbers\n(e.g. 100, 200, 350)
+
+Logic --> API : street number options
+
+API --> UI : dropdown values
+
+
+UI -> User : Show Street Number dropdown
+
+
+== Unit / Apt / Flat Interaction ==
+
+User -> UI : Enter Unit / Apt / Flat
+UI -> UI : Store optional value
+
+
+== Postal Code Interaction ==
+
+User -> UI : Enter ZIP / Postal Code / PIN
+
+UI -> UI : Validate format
+
+note right
+USA ZIP → 98101 or 98101-1234
+Canada → A1A 1A1
+India → 6 digit PIN
+end note
+
+
+== Submit Address ==
+
+User -> UI : Click Submit
+
+UI -> API : POST /v1/address\n(country, state, city,\nstreet_name, street_number,\nunit, postal_code)
+
+API -> Logic : Validate fields
+
+Logic -> DB : INSERT INTO international_addresses\n(name,address_line1,address_line2,\ncity,administrative_area,\npostal_code,country_code)
+
+DB --> Logic : success
+
+Logic --> API : response
+API --> UI : validated address
+
+UI -> User : Display final formatted address
+
+@enduml

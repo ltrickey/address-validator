@@ -1,0 +1,72 @@
+@startuml
+title Multi-Country Address Search (UI → API → Backend → Database)
+
+actor User
+participant "UI (Search Interface)" as UI
+participant "API Layer (FastAPI)" as API
+participant "Backend Logic" as Logic
+database "MySQL Database\ninternational_addresses" as DB
+
+
+== Select Countries ==
+
+User -> UI : Select countries via checkbox\n(US / CA / IN)
+
+UI -> UI : Store selected country list
+
+
+== Name Search Interaction ==
+
+User -> UI : Type partial name "James"
+
+UI -> API : GET /v1/address?name=James&countries=US,CA
+API -> Logic : Determine search type = NAME
+Logic -> DB : SELECT name\nFROM international_addresses\nWHERE country_code IN ('US','CA')\nAND name LIKE 'James%'
+DB --> Logic : matching names
+Logic --> API : name suggestions
+API --> UI : return names
+
+UI -> User : Show dropdown suggestions\n(names only)
+
+
+== Select Name Result ==
+
+User -> UI : Select "James Carter"
+
+UI -> API : GET /v1/address?name=James Carter
+API -> Logic : Fetch full record
+Logic -> DB : SELECT *\nFROM international_addresses\nWHERE name='James Carter'
+DB --> Logic : full address record
+Logic --> API : address result
+API --> UI : return full address
+
+UI -> User : Display complete address\n(name + address + postal code)
+
+
+== Address Search Interaction ==
+
+User -> UI : Type partial address "123"
+
+UI -> API : GET /v1/address?addressLine1=123&countries=US,IN
+API -> Logic : Determine search type = ADDRESS
+Logic -> DB : SELECT address_line1\nFROM international_addresses\nWHERE country_code IN ('US','IN')\nAND address_line1 LIKE '123%'
+DB --> Logic : matching addresses
+Logic --> API : address suggestions
+API --> UI : return addresses
+
+UI -> User : Show dropdown suggestions\n(address only)
+
+
+== Select Address Result ==
+
+User -> UI : Select address from dropdown
+
+UI -> API : GET /v1/address?addressLine1=selected
+API -> Logic : Fetch full record
+Logic -> DB : SELECT *\nFROM international_addresses\nWHERE address_line1=?
+DB --> Logic : full address
+Logic --> API : address object
+API --> UI : return address
+
+UI -> User : Display full address\nwith name
+@enduml
