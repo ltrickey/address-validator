@@ -1,8 +1,12 @@
+import os
+from dotenv import load_dotenv
 from fastapi import FastAPI, Query, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
 from typing import Optional
 from dal.address_dal import AddressDAL
 from dal.config_dal import ConfigDAL
+
+load_dotenv()
 
 address_dal = AddressDAL()
 config_dal = ConfigDAL()
@@ -72,6 +76,13 @@ app = FastAPI(
         "name": "CPSC-5200-02-Team4",
         "url": "https://github.com/AJ199/CPSC-5200-02-Team4",
     },
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[os.getenv("ALLOWED_ORIGIN", "http://localhost:5173")],
+    allow_methods=["GET"],
+    allow_headers=["*"],
 )
 
 @app.get("/v1/countries")

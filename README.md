@@ -5,6 +5,7 @@
 - [Design](#design)
 - [Database Setup](#database-setup)
 - [Running the API](#running-the-api)
+- [Running the Frontend](#running-the-frontend)
 
 ---
 
@@ -67,60 +68,53 @@ sudo systemctl enable mysql
 
 ---
 
-### 1. Create the database
+### 1. Create the database and a dedicated user
 
-**macOS / Linux:**
+Connect as root and run:
 
-```bash
-mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS address_verification;"
+```sql
+CREATE DATABASE IF NOT EXISTS address_verification;
+CREATE USER 'address_user'@'localhost' IDENTIFIED BY 'your_password_here';
+GRANT ALL PRIVILEGES ON address_verification.* TO 'address_user'@'localhost';
+FLUSH PRIVILEGES;
+EXIT;
 ```
 
-**Windows (from Command Prompt or PowerShell):**
-
-```cmd
-mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS address_verification;"
-```
-
-If `mysql` is not on your PATH on Windows, run from the MySQL install directory (typically `C:\Program Files\MySQL\MySQL Server 8.0\bin`) or add it to your PATH.
+Run each statement separately — do not paste all at once.
 
 ---
 
 ### 2. Load the schema and seed data
 
-There are two SQL files to load, in order. Run from the repo root:
+Run from the repo root:
 
 **macOS / Linux:**
 
 ```bash
-# 1. Main address table (schema + ~1500 seed rows)
-mysql -u root -p address_verification < international_addresses.sql
-
-# 2. Address field config table (form rendering rules per country)
-mysql -u root -p address_verification < address_format_config.sql
+mysql -u address_user -p address_verification < international_addresses.sql
+mysql -u address_user -p address_verification < address_format_config.sql
 ```
 
 **Windows (Command Prompt):**
 
 ```cmd
-mysql -u root -p address_verification < international_addresses.sql
-mysql -u root -p address_verification < address_format_config.sql
+mysql -u address_user -p address_verification < international_addresses.sql
+mysql -u address_user -p address_verification < address_format_config.sql
 ```
 
-**Windows (PowerShell)** — PowerShell does not support `<` redirection for `mysql`, use `--execute` instead:
+**Windows (PowerShell)** — PowerShell does not support `<` redirection for `mysql`:
 
 ```powershell
-Get-Content international_addresses.sql | mysql -u root -p address_verification
-Get-Content address_format_config.sql | mysql -u root -p address_verification
+Get-Content international_addresses.sql | mysql -u address_user -p address_verification
+Get-Content address_format_config.sql | mysql -u address_user -p address_verification
 ```
 
 ---
 
 ### 3. Verify the load
 
-Connect to the database:
-
 ```bash
-mysql -u root -p address_verification
+mysql -u address_user -p address_verification
 ```
 
 Then inside the MySQL shell:
@@ -131,111 +125,108 @@ SELECT COUNT(*) FROM international_addresses;
 
 SELECT COUNT(*) FROM address_field_config;
 -- expect rows for US, CA, IN
-
-SHOW INDEX FROM international_addresses;
--- confirm idx_street_lookup and idx_ft are present
 ```
 
 ---
 
 ### Resetting the database
 
-The `international_addresses.sql` file starts with `DROP TABLE IF EXISTS`, so re-running it will wipe and reload that table cleanly:
+Both SQL files start with `DROP TABLE IF EXISTS`, so re-running them wipes and reloads cleanly:
 
 ```bash
-mysql -u root -p address_verification < international_addresses.sql
-mysql -u root -p address_verification < address_format_config.sql
+mysql -u address_user -p address_verification < international_addresses.sql
+mysql -u address_user -p address_verification < address_format_config.sql
 ```
 
 ---
 
 ## Running the API
 
-See [api/README.md](api/README.md) for full instructions on setting up the Python virtual environment and running the FastAPI server locally.
+The system has two FastAPI services that must both be running:
 
-### 1. Configure the database connection
+| Service | Port | File | Swagger UI |
+|---|---|---|---|
+| Address API | 8000 | `address.py` | http://localhost:8000/docs |
+| Config API | 8001 | `config.py` | http://localhost:8001/docs |
 
-The API reads its database credentials from a `.env` file. Copy the example and fill in your own values:
+### 1. Configure environment
+
+Copy the example `.env` and fill in your values:
 
 **macOS / Linux:**
-
 ```bash
 cp api/.env.example api/.env
 ```
 
 **Windows:**
-
 ```cmd
 copy api\.env.example api\.env
 ```
 
-Then open `api/.env` and set your credentials:
+Edit `api/.env`:
 
 ```
 DB_HOST=localhost
-DB_USER=root
+DB_USER=address_user
 DB_PASSWORD=your_password_here
 DB_NAME=address_verification
+ALLOWED_ORIGIN=http://localhost:5173
 ```
 
 > The `.env` file is gitignored — never commit it. Each teammate maintains their own copy.
 
-### 2. Install dependencies and run
-
-**macOS / Linux:**
+### 2. Install dependencies (first time only)
 
 ```bash
 cd api
 python -m venv venv
+```
+
+**macOS / Linux:**
+```bash
 source venv/bin/activate
 pip install -r requirements.txt
-uvicorn address:app --reload --port 8000
 ```
 
 **Windows:**
-
 ```cmd
-cd api
-python -m venv venv
 venv\Scripts\activate
 pip install -r requirements.txt
+```
+
+### 3. Run both API servers
+
+You need two terminal windows, both inside `api/` with the venv activated.
+
+**Terminal 1 — Address API:**
+```bash
 uvicorn address:app --reload --port 8000
 ```
 
-API docs available at [http://localhost:8000/docs](http://localhost:8000/docs) (Swagger UI).
+**Terminal 2 — Config API:**
+```bash
+uvicorn config:app --reload --port 8001
+```
 
 ---
 
 ## Running the Frontend
 
-The React UI lives in `frontend/`.
+The React UI lives in `frontend/`. You need a third terminal for this.
 
 ```bash
 cd frontend
-npm install
+npm install       # first time only
 npm run dev
 ```
 
-Then open `http://localhost:5173`.
+Then open [http://localhost:5173](http://localhost:5173).
 
-### Note about `npm install` and Git
-
-Running `npm install` will create **2k+ files** in `frontend/node_modules/`.  
-Ensure `.gitignore` includes:
-
-```
-node_modules/
-frontend/node_modules/
-frontend/dist/
-frontend/.vite/
-frontend/.env
-```
-
-If your source control shows thousands of changes after install, do **not** add them; just commit the frontend source files.
+> `npm install` creates thousands of files in `node_modules/` — do not commit them. They are already gitignored.
 
 ### Environment overrides (optional)
 
-If your API runs on different ports/hosts, set:
+If your APIs run on different ports or hosts, create `frontend/.env` with:
 
 ```
 VITE_ADDRESS_BASE_URL=http://localhost:8000
