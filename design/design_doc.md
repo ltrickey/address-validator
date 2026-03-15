@@ -150,11 +150,16 @@ Helps describe the design subject as a black box. It can depict the subject in t
 #### 2.2.2 Composition
 Describes the way the design subject is (recursively) structured into constituent subsystems and (pluggable) components, buy vs. build, reuse of components. Can be broken down into Logical and Physical composition viewpoints. Example visualization languages include UML package diagram, UML component diagram, UML deployment diagram.
 
-##### Architecture Style
+##### Architecture Style and Patterns 
+- The **Client-Server Architecture** was used because our system has an inherent need to have a division of labor between the UI and data processing. The React Dynamic Frontend must run within a web browser to provide a highly adaptive user interface, while the centralized backend API server requires direct database access to handle heavy search queries and address lookup and formatting rules. This strict separation ensures the frontend remains lightweight, centralizes our data management for simplified security, and allows the server to efficiently support multiple different clients simultaneously.
 
-For the general architectural style of our system, we have chosen to implement the **Client-Server Architecture**. This architectural style can be defined by a two-level topology in which the client applications send requests and the server, centralizing all operations, performs the requested actions.
+- The **Layered Architecture** was used to ensure that responsibilities are cleanly separated between the UI, API routing controllers, Data Access Layer, and database. This is achieved by ensuring that only a specific layer talks to its next neighbors, e.g., UI should not directly write to the database but should interact with the API. This has ensured a very high level of modularity and separation of concerns.This has made our system much easier to maintain and test because we can modify any layer without breaking the functionality of others.
 
-We have chosen this architectural style because it clearly defines a division of labor between our React Dynamic Frontend, which is solely responsible for providing an extremely adaptive user interface, and our backend API server, which is solely responsible for all complex business logic, format validation, and data retrieval. This division of labor is precisely what we need to perfectly meet our requirement of providing a RESTful API. Moreover, by centralizing all our data management and validation rules on the server, we have made system maintenance and security extremely easy, and it is also very easy for us to support multiple different clients at the same time (such as web browsers or external corporate consumers paying for API access).
+-  A **RESTful / Resource-Oriented API** was created to immediately address the project’s need to expose an interface that is accessible via traditional HTTP tools like curl or Postman. By providing access to our backend resources via traditional HTTP requests with predictable JSON responses, we ensure that the frontend UI, as well as any potential corporate consumers of our system, may interact with our system without becoming tightly coupled to it. Furthermore, since the REST architecture is naturally stateless, we are able to address the non-functional requirement of efficiently servicing up to 1,000 concurrent requests without the memory penalty of server-side session state.
+
+- The **Facade Pattern** was implemented via our Data Access Layer (DAL) to simplify and centralize all complex database interactions. Rather than forcing each individual API controller to duplicate raw SQL queries, manage DB connections and query execution, and parse data, the DAL provides a single, high-level abstraction for the subsystem. This ensures that the main API controllers remain clean, straightforward, and loosely coupled from the intricacies of the storage layer, which drastically reduces code duplication and errors while making it easy to update database queries in a single place.
+
+
 
 #### 2.2.3 Logical
 Describes static structure such as classes, interfaces, and their relationships. Example visualization languages include UML class diagram, and UML object diagram.
@@ -165,37 +170,7 @@ Interconnection, sharing, and parameterization
 #### 2.2.5 Information
 <!-- TODO -->
 
-#### 2.2.6 Patterns
 
-##### Strategy Pattern
-
-The **Strategy Design Pattern** defines a set of algorithms, puts each one in its own object and allows them to be used interchangeably, which allows the algorithm to change independently from the object(s) that use it.
-
-We decided to implement this pattern because our system requires enforcement of business rules that validate the storage of only valid, country-specific addresses. Given the tremendous number of unique address formats and validation rules (i.e., a 5-digit ZIP Code in the United States vs. a 6-digit PIN in India), keeping track of all of these rules in a single validation method would be unmanageable. The Validation Component uses the Strategy Design Pattern to simply read the incoming country code and dynamically delegate the validation process to the appropriate strategy class (e.g., `USValidationStrategy` or `IndiaValidationStrategy`). Using this pattern makes the system very modular and flexible and allows for new countries to be supported in the future without modification of any of the existing validation logic.
-
-##### Factory Method Pattern
-
-The **Factory Method Pattern** provides an interface for creating objects but gives the subclasses the choice of how to build them. The Factory Method pattern is used to develop a web app that automatically adjusts to different country-specific requirements.
-
-The React application uses the backend service as a source of address format rules in a JSON format. When the Configuration API component on our Backend API Server receives a `GET /config/{countryName}` request from the client, it is expected to respond with the specific JSON object that contains the required fields and validation rules for that country. The Factory Method will exist entirely within the Configuration API component, and it will instantiate and return the appropriate configuration object based on the incoming country code. This allows the creation logic to be decoupled from the primary routing controllers, while still creating a cleanly formatted JSON structure for the front end to create the dynamic render of the appropriate form fields.
-
-##### Template Method Pattern
-
-The **Template Method Pattern** defines the skeleton of an algorithm as a series of steps (the overall "algorithmic flow") without changing either the structure or the individual steps of the algorithm.
-
-The main reason for using the Template Method is that the user stories for the system specify a specific way to verify an address: First, the system will verify that the user has entered a valid address format according to the country-specific rules, and then verify that the address actually exists in the database. The Template Method will allow us to build the high-level structure of the Address Validation Algorithm (e.g., Step 1: fetch rules, Step 2: compare format, Step 3: query DB, Step 4: return status) and then let the country-specific subclasses define the details of how to implement those steps, providing a standard way of validating addresses in all countries while still supporting the differences between how countries handle this with their own rules.
-
-##### Facade Pattern
-
-The **Facade Pattern** offers a single, high-level interface to multiple interfaces in a subsystem, thus making the subsystem simpler to use by introducing a high-level abstraction.
-
-We used the Facade design pattern because our system's component design has the Backend API Server depending on three separate controllers: the Configuration API, the Search API, and the Validation Component. In order for the system to successfully handle these requests (e.g., searching over multiple countries or checking if a particular address exists), it must interact extensively with the underlying Relational Database. Rather than having each separate API controller handle complex subsystem operations such as raw SQL query generation, connection pooling, and data parsing, we chose to implement a **Data Access Layer** as a structural Facade. When an API component wants to retrieve or validate data, it simply calls a high-level method on this Data Access Layer. This Facade then handles all the complex database interactions in the background, ensuring that our main API controllers are straightforward and loosely coupled from the complexities of the data storage layer.
-
-##### Decorator Pattern
-
-The **Decorator Pattern** enables the dynamic attachment of new functionality to an object, offering a flexible solution to subclassing for adding functionality.
-
-We chose to implement this design pattern based on our system requirements: the Search Service must provide users with the ability to search through highly variable combinations of inputs, namely supporting searches through full or partial name, full or partial address. Constructing static database queries to handle every possible combination of these search parameters would yield complex and convoluted code. The Decorator Pattern at runtime is going to be used to dynamically create and modify search queries. The base object will be the search query for the address requested via the `GET /address` request. The system will use the user's input, determine which of the input parameters correspond to filters (name, street, country), and generate a new search query by appending Decorators corresponding to the filters associated with their request. As a result, the Decorators will ensure that the correct search query is efficiently created in order to facilitate fast and accurate retrieval of data from multiple countries.
 
 ##### Pagination Strategy
 
@@ -218,34 +193,34 @@ The **State Pattern** was also considered for handling the form progress of the 
 
 The **Observer Pattern** was also considered for handling the notification of the frontend about changes in metadata, but it was abandoned because our system is based solely on synchronous, client-initiated HTTP requests. A publish-subscribe system would unnecessarily complicate the backend without offering any benefit to our address validation and search functionality.
 
-#### 2.2.7 Interface
+#### 2.2.6 Interface
 <!-- TODO -->
 
-#### 2.2.8 Structure
+#### 2.2.7 Structure
 <!-- TODO -->
 
-#### 2.2.9 Interaction
+#### 2.2.8 Interaction
 <!-- TODO -->
 
-#### 2.2.10 State dynamics
+#### 2.2.9 State dynamics
 <!-- TODO -->
 
-#### 2.2.11 Algorithm
+#### 2.2.10 Algorithm
 <!-- TODO -->
 
-#### 2.2.12 Resources
+#### 2.2.11 Resources
 <!-- TODO -->
 
-#### 2.2.13 Physical
+#### 2.2.12 Physical
 <!-- TODO -->
 
-#### 2.2.14 Deployment
+#### 2.2.13 Deployment
 <!-- TODO -->
 
-#### 2.2.15 Concurrency
+#### 2.2.14 Concurrency
 <!-- TODO -->
 
-#### 2.2.16 Behavioral
+#### 2.2.15 Behavioral
 <!-- TODO -->
 
 ### 2.3 Design Views
