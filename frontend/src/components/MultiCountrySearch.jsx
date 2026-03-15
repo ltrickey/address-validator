@@ -1,6 +1,8 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { configApi, addressApi } from "../api.js";
+import { useEffect, useMemo, useState } from "react";
+import { addressApi } from "../api.js";
 import { debounce } from "../utils/debounce.js";
+
+const PAGE_SIZE = 25;
 
 export default function MultiCountrySearch() {
   const [countries, setCountries] = useState([]);
@@ -8,9 +10,13 @@ export default function MultiCountrySearch() {
   const [nameQuery, setNameQuery] = useState("");
   const [addressQuery, setAddressQuery] = useState("");
   const [results, setResults] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState(null);
+  const [formattedAddress, setFormattedAddress] = useState(null);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [activeInput, setActiveInput] = useState(null);
 
   useEffect(() => {
@@ -34,30 +40,47 @@ export default function MultiCountrySearch() {
   const runSearch = async (type, query) => {
     if (!query || selectedCountries.length === 0) {
       setResults([]);
+      setTotal(0);
+      setOffset(0);
       return;
     }
 
     setLoading(true);
     setMessage("");
     try {
-      const params = {
-        countries: countryParam,
-        limit: 25,
-        offset: 0
-      };
-
-      if (type === "name") {
-        params.name = query;
-      } else {
-        params.address = query;
-      }
+      const params = { countries: countryParam, limit: PAGE_SIZE, offset: 0 };
+      if (type === "name") params.name = query;
+      else params.address = query;
 
       const response = await addressApi.searchAddress(params);
-      setResults(response.data || response.results || []);
+      setResults(response.data || []);
+      setTotal(response.total || 0);
+      setOffset(0);
     } catch (err) {
       setMessage(err.message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadMore = async () => {
+    const query = activeInput === "name" ? nameQuery.trim() : addressQuery.trim();
+    if (!query) return;
+
+    const nextOffset = offset + PAGE_SIZE;
+    setLoadingMore(true);
+    try {
+      const params = { countries: countryParam, limit: PAGE_SIZE, offset: nextOffset };
+      if (activeInput === "name") params.name = query;
+      else params.address = query;
+
+      const response = await addressApi.searchAddress(params);
+      setResults((prev) => [...prev, ...(response.data || [])]);
+      setOffset(nextOffset);
+    } catch (err) {
+      setMessage(err.message);
+    } finally {
+      setLoadingMore(false);
     }
   };
 
@@ -75,27 +98,47 @@ export default function MultiCountrySearch() {
     }
   }, [addressQuery, activeInput, debouncedSearch]);
 
+  const onSelectResult = async (record) => {
+    setSelected(record);
+    setFormattedAddress(null);
+
+    try {
+      const response = await addressApi.verifyAddress({
+        country: record.country_code,
+        admin_area: record.administrative_area,
+        city: record.city,
+        street_name: record.street_name,
+        street_number: record.street_number,
+        postal_code: record.postal_code,
+      });
+      if (response.status === "verified") {
+        setFormattedAddress(response.formatted_address);
+      }
+    } catch {
+      // formatted address unavailable — fall back to raw display
+    }
+  };
+
   const toggleCountry = (country) => {
     setSelected(null);
+    setFormattedAddress(null);
     setResults([]);
+    setTotal(0);
+    setOffset(0);
     setSelectedCountries((prev) =>
       prev.includes(country) ? prev.filter((c) => c !== country) : [...prev, country]
     );
   };
 
-  const onSelectResult = (record) => {
-    setSelected(record);
-  };
-
   const renderSuggestionLabel = (record) => {
-    if (activeInput === "name") {
-      return record.name || "(no name)";
-    }
-
     const street = [record.street_number, record.street_name].filter(Boolean).join(" ");
-    const city = record.city ? `, ${record.city}` : "";
-    return `${street}${city}`.trim();
+    const locality = [record.city, record.administrative_area, record.postal_code].filter(Boolean).join(", ");
+    const name = activeInput === "name" ? record.name : null;
+    const lines = [name, street, locality, record.country_code].filter(Boolean);
+    return lines.join(" — ");
   };
+
+  const hasMore = results.length < total;
 
   return (
     <section className="panel">
@@ -156,16 +199,47 @@ export default function MultiCountrySearch() {
 
       {loading ? <div className="hint">Searching...</div> : null}
 
-      <div className="results">
-        <div className="results-detail">
-          <h3>Selected Address</h3>
-          {selected ? (
-            <pre>{JSON.stringify(selected, null, 2)}</pre>
-          ) : (
-            <p className="hint">No address selected yet.</p>
-          )}
+      {selected ? (
+        <div className="results">
+          <div className="results-detail">
+            <h3>Selected Address</h3>
+            {formattedAddress ? (
+              <pre>{[selected.name, formattedAddress].filter(Boolean).join("\n")}</pre>
+            ) : (
+              <pre>
+                {[
+                  selected.name,
+                  [selected.street_number, selected.street_name].filter(Boolean).join(" "),
+                  [selected.city, selected.administrative_area, selected.postal_code].filter(Boolean).join(", "),
+                  selected.country_code,
+                ].filter(Boolean).join("\n")}
+              </pre>
+            )}
+          </div>
         </div>
-      </div>
+      ) : null}
+
+      {results.length > 0 ? (
+        <>
+          <p className="hint">Showing {results.length} of {total} results</p>
+          <ul className="suggestions">
+            {results.map((record) => (
+              <li
+                key={record.address_id}
+                className={`suggestion-item${selected?.address_id === record.address_id ? " selected" : ""}`}
+                onClick={() => onSelectResult(record)}
+              >
+                {renderSuggestionLabel(record)}
+              </li>
+            ))}
+          </ul>
+          {hasMore ? (
+            <button onClick={loadMore} disabled={loadingMore}>
+              {loadingMore ? "Loading..." : `Load more (${total - results.length} remaining)`}
+            </button>
+          ) : null}
+        </>
+      ) : null}
     </section>
   );
 }

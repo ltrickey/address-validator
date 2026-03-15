@@ -6,9 +6,8 @@ class AddressDAL:
         """
         Unified search supporting two modes, combinable in a single query:
 
-        Free-text (FULLTEXT index idx_ft, used for partial name or partial address search):
-        - name: partial name matched against the name column
-        - address_text: partial address matched across street and locality columns
+        - name: prefix match against the name column only (LIKE 'query%', uses idx_name)
+        - address_text: partial address matched across street and locality columns (FULLTEXT idx_ft)
 
         Exact filters (for dropdown population):
         - country_code: exact ISO country code
@@ -24,13 +23,10 @@ class AddressDAL:
         conditions = []
         params = []
 
-        # FULLTEXT conditions — columns must match idx_ft exactly
+        # Name search — LIKE prefix match against the name column only (uses idx_name)
         if name:
-            conditions.append(
-                "MATCH(name, street_number, street_name, address_line2, address_line3, "
-                "city, administrative_area) AGAINST(%s IN BOOLEAN MODE)"
-            )
-            params.append(name + "*")
+            conditions.append("name LIKE %s")
+            params.append(name + "%")
 
         if address_text:
             conditions.append(

@@ -546,17 +546,15 @@ GET /api/v1/address?postalCode=98101
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `name` | string | No | Name associated with the address |
-| `street_number` | string | No | House / building number |
-| `street_name` | string | No | Street name (supports partial match) |
-| `address_line2` | string | No | Apt, suite, unit, locality, or area |
-| `address_line3` | string | No | Colony, district, or overflow line |
-| `city` | string | No | City or town |
-| `administrative_area` | string | No | State, province, or territory |
-| `country_code` | string | No | ISO 3166-1 alpha-2 country code (e.g. `US`) |
-| `postal_code` | string | No | Postal / ZIP / PIN code |
+| `name` | string | No | Prefix match against the `name` column only (e.g. `Ja` matches "James", "Jane") |
+| `address` | string | No | Partial address text — FULLTEXT matched across street, city, and administrative area |
+| `countries` | string | No | Comma-separated ISO country codes to restrict results (e.g. `US,CA,IN`) |
+| `country` | string | No | Exact ISO country code filter |
+| `admin_area` | string | No | Exact administrative area name filter |
+| `city` | string | No | Exact city name filter |
+| `postal_code` | string | No | Exact postal / ZIP / PIN code filter |
 | `limit` | integer | No | Results per page. Default: `25`. Max: `100`. |
-| `offset` | integer | No | Results to skip. Default: `0`. |
+| `offset` | integer | No | Results to skip for pagination. Default: `0`. |
 
 **Response — 200 OK:**
 
@@ -705,6 +703,9 @@ When all matching records share the same postal code, it is included so the fron
 - UI allows user to enter text in an open field without selecting a specific country
 - API returns closest related addresses based on a search across all supported countries
 - Results within 75 ms *(non-functional requirement)*
+
+**Privacy Note — Name Display in Search Results:**
+When searching by address (partial street, city, etc.), names associated with matching records are **not displayed** in the result list. Names are only shown when the user explicitly searches by name. This is a deliberate privacy measure: surfacing personal names in response to a location-based query could expose resident identity information to users who did not specifically seek it.
 
 ![][wireframe_9]
 
