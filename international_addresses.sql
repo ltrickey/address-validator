@@ -21,9 +21,9 @@ DROP TABLE IF EXISTS international_addresses;
 CREATE TABLE international_addresses (
     address_id          INT          AUTO_INCREMENT PRIMARY KEY,
 
-    -- Person's name linked to this address (letters + spaces only)
+    -- Person's name linked to this address (letters, spaces, hyphens, apostrophes, periods)
     name                VARCHAR(100) NOT NULL,
-    CONSTRAINT chk_name_alpha CHECK (name REGEXP '^[A-Za-z ]+$'),
+    CONSTRAINT chk_name_alpha CHECK (name REGEXP '^[A-Za-z ,.''-]+$'),
 
     -- Street-level (split for dropdown support)
     street_number       VARCHAR(20),           -- house/building number e.g. "1100", "44"
