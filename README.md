@@ -153,7 +153,34 @@ mysql -u root -p address_verification < address_format_config.sql
 
 See [api/README.md](api/README.md) for full instructions on setting up the Python virtual environment and running the FastAPI server locally.
 
-Quick start:
+### 1. Configure the database connection
+
+The API reads its database credentials from a `.env` file. Copy the example and fill in your own values:
+
+**macOS / Linux:**
+
+```bash
+cp api/.env.example api/.env
+```
+
+**Windows:**
+
+```cmd
+copy api\.env.example api\.env
+```
+
+Then open `api/.env` and set your credentials:
+
+```
+DB_HOST=localhost
+DB_USER=root
+DB_PASSWORD=your_password_here
+DB_NAME=address_verification
+```
+
+> The `.env` file is gitignored — never commit it. Each teammate maintains their own copy.
+
+### 2. Install dependencies and run
 
 **macOS / Linux:**
 
@@ -178,7 +205,6 @@ uvicorn address:app --reload --port 8000
 API docs available at [http://localhost:8000/docs](http://localhost:8000/docs) (Swagger UI).
 
 ---
-Deployment 
 
 ## Running the Frontend
 
