@@ -176,3 +176,41 @@ uvicorn address:app --reload --port 8000
 ```
 
 API docs available at [http://localhost:8000/docs](http://localhost:8000/docs) (Swagger UI).
+
+---
+
+## Running the Frontend
+
+The React UI lives in `frontend/`.
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Then open `http://localhost:5173`.
+
+### Note about `npm install` and Git
+
+Running `npm install` will create **2k+ files** in `frontend/node_modules/`.  
+These should **not** be committed. Ensure `.gitignore` includes:
+
+```
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/.env
+```
+
+If your source control shows thousands of changes after install, do **not** add them; just commit the frontend source files.
+
+### Environment overrides (optional)
+
+If your API runs on different ports/hosts, set:
+
+```
+VITE_ADDRESS_BASE_URL=http://localhost:8000
+VITE_CONFIG_BASE_URL=http://localhost:8001
+```
