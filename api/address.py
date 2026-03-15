@@ -189,7 +189,7 @@ def verify_address(
     city_id: str = Query(..., description="City name"),
     street_name: str = Query(..., description="Street name"),
     street_number: str = Query(..., description="Street number"),
-    postal_code: str = Query(..., description="ZIP / postal code / PIN"),
+    postal_code: Optional[str] = Query(default=None, description="ZIP / postal code / PIN — omit to auto-resolve"),
 ):
     """
     Verify that a complete address exists in the database.
@@ -208,10 +208,11 @@ def verify_address(
     )
 
     if len(matches) != 1:
-        return {
-            "status": "unverified",
-            "count": len(matches),
-        }
+        result = {"status": "unverified", "count": len(matches)}
+        postal_codes = {m["postal_code"] for m in matches if m.get("postal_code")}
+        if len(postal_codes) == 1:
+            result["postal_code"] = postal_codes.pop()
+        return result
 
     address = matches[0]
     config = config_dal.get_config(country_id)
