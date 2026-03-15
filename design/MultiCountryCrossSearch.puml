@@ -17,42 +17,86 @@ UI -> UI : Store selected country list
 
 == Name Search Interaction ==
 
-User -> UI : Type partial name "James"
+User -> UI : Type partial name (e.g. "Ja")
 
-UI -> API : GET /v1/address?name=James&countries=US,CA
-API -> Logic : name search across selected countries
-Logic -> DB : SELECT *\nFROM international_addresses\nWHERE MATCH(name)\nAGAINST('James*' IN BOOLEAN MODE)\nAND country_code IN ('US','CA')\nLIMIT 25 OFFSET 0
+UI -> API : GET /v1/address?name=Ja&countries=US,CA\n&limit=25&offset=0
+API -> Logic : name prefix search across selected countries
+Logic -> DB : SELECT *\nFROM international_addresses\nWHERE name LIKE 'Ja%'\nAND country_code IN ('US','CA')\nLIMIT 25 OFFSET 0
 
 note right of DB
-  Uses FULLTEXT index idx_ft.
-  Boolean mode with trailing *
-  matches any name starting with 'James'.
+  Uses B-tree index idx_name.
+  Prefix match against the name column only.
+  Names are shown in results for name search.
 end note
 
-DB --> Logic : matching records
-Logic --> API : results
+DB --> Logic : matching records (total count queried separately)
+Logic --> API : { data: [...], total: N }
 API --> UI : paginated address list
 
-UI -> User : Display matching results
+UI -> User : Display results showing\nname + full address per record
+
+alt more results available (total > 25)
+    User -> UI : Click "Load more"
+    UI -> API : GET /v1/address?name=Ja&countries=US,CA\n&limit=25&offset=25
+    API -> Logic : fetch next page
+    Logic -> DB : same query, next OFFSET
+    DB --> Logic : next page of records
+    Logic --> API : { data: [...], total: N }
+    API --> UI : additional results
+    UI -> User : Append results to list
+end
 
 
 == Address Search Interaction ==
 
-User -> UI : Type partial address "123 Queen"
+User -> UI : Type partial address (e.g. "123 Queen")
 
-UI -> API : GET /v1/address?address=123 Queen&countries=US,IN
-API -> Logic : address text search across selected countries
-Logic -> DB : SELECT *\nFROM international_addresses\nWHERE MATCH(street_name, street_number,\ncity, administrative_area)\nAGAINST('123 Queen*' IN BOOLEAN MODE)\nAND country_code IN ('US','IN')\nLIMIT 25 OFFSET 0
+UI -> API : GET /v1/address?address=123 Queen&countries=US,IN\n&limit=25&offset=0
+API -> Logic : address FULLTEXT search across selected countries
+Logic -> DB : SELECT *\nFROM international_addresses\nWHERE MATCH(name, street_number, street_name,\naddress_line2, address_line3, city, administrative_area)\nAGAINST('123 Queen*' IN BOOLEAN MODE)\nAND country_code IN ('US','IN')\nLIMIT 25 OFFSET 0
 
 note right of DB
-  Same FULLTEXT index idx_ft.
+  Uses FULLTEXT index idx_ft.
   Multi-word input matches tokens
   across any of the indexed columns.
+  Names are NOT shown in results for
+  address search (privacy — names should
+  only be surfaced when explicitly searched).
 end note
 
-DB --> Logic : matching records
-Logic --> API : results
+DB --> Logic : matching records (total count queried separately)
+Logic --> API : { data: [...], total: N }
 API --> UI : paginated address list
 
-UI -> User : Display matching results
+UI -> User : Display results showing\nfull address only (name hidden)
+
+alt more results available (total > 25)
+    User -> UI : Click "Load more (N remaining)"
+    UI -> API : GET /v1/address?address=123 Queen&countries=US,IN\n&limit=25&offset=25
+    API -> Logic : fetch next page
+    Logic -> DB : same query, next OFFSET
+    DB --> Logic : next page of records
+    Logic --> API : { data: [...], total: N }
+    API --> UI : additional results
+    UI -> User : Append results to list
+end
+
+
+== Select a Result ==
+
+User -> UI : Click a result from the list
+
+UI -> API : GET /v1/address/verify\n?country=CA&admin_area=ON&city=Toronto\n&street_name=Queen St W&street_number=350\n&postal_code=M5V 3A4
+
+API -> Logic : verify selected address
+Logic -> DB : SELECT * FROM international_addresses\nWHERE country_code = ? AND ...\n(exact match on all fields)
+DB --> Logic : matched record
+Logic -> DB : SELECT * FROM address_field_config\nWHERE country_code = ?
+DB --> Logic : country format config
+Logic -> Logic : Apply country-specific format template
+Logic --> API : { status: "verified", formatted_address: "..." }
+API --> UI : formatted address
+
+UI -> User : Display selected address\nin country-specific format\n(name included above formatted address)
+
 @enduml
