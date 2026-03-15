@@ -178,6 +178,7 @@ uvicorn address:app --reload --port 8000
 API docs available at [http://localhost:8000/docs](http://localhost:8000/docs) (Swagger UI).
 
 ---
+Deployment 
 
 ## Running the Frontend
 
@@ -194,7 +195,7 @@ Then open `http://localhost:5173`.
 ### Note about `npm install` and Git
 
 Running `npm install` will create **2k+ files** in `frontend/node_modules/`.  
-These should **not** be committed. Ensure `.gitignore` includes:
+Ensure `.gitignore` includes:
 
 ```
 node_modules/
