@@ -1,4 +1,10 @@
-# Repo for Team Project CPSC-5200-02-Team4
+# Team Project CPSC-5200-02-Team4 - Address Book
+
+## Overview
+
+The Address Verification and Standardization System is a web based application that validates formats and manages address data using an API driven architecture. Users can submit address information which is processed by backend services built with FastAPI and stored in a MySQL database. The system ensures addresses follow consistent formatting rules and provides a frontend interface for submitting addresses and managing configuration settings.
+
+---
 
 ## Contents
 
