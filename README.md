@@ -244,3 +244,13 @@ If your APIs run on different ports or hosts, create `frontend/.env` with:
 VITE_ADDRESS_BASE_URL=http://localhost:8000
 VITE_CONFIG_BASE_URL=http://localhost:8001
 ```
+
+---
+
+## Enhancement Opportunities
+
+The current system has several areas where improvements can be made:
+
+1. **Data Expansion**: While the current dataset contains approximately 1,200 records, the database and indexing structure support significant scaling.
+
+2. **Authentication System**: Implementing a more robust user authentication and authorization system.
