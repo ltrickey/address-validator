@@ -5,10 +5,6 @@
 -- Maps generic fields in `international_addresses` to country-specific form
 -- rendering: labels, ordering, input types, validation, and dropdown options.
 --
--- Client workflow:
---   1. User selects a country from our supported countries to render a form
---   2. SQL query: SELECT * FROM address_field_config WHERE country_code = ? ORDER BY display_order
---   3. Client-side: Render form, applying validation_pattern as a regex on the client.
 -- ============================================================================
 
 DROP TABLE IF EXISTS address_field_config;

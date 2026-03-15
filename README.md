@@ -68,19 +68,25 @@ sudo systemctl enable mysql
 
 ---
 
-### 1. Create the database and a dedicated user
+### 1. Create the database and (optionally) a dedicated user
 
 Connect as root and run:
 
 ```sql
 CREATE DATABASE IF NOT EXISTS address_verification;
+```
+
+if you want to create a dedicated user for this table/application
+
+```sql
 CREATE USER 'address_user'@'localhost' IDENTIFIED BY 'your_password_here';
 GRANT ALL PRIVILEGES ON address_verification.* TO 'address_user'@'localhost';
 FLUSH PRIVILEGES;
 EXIT;
 ```
 
-Run each statement separately — do not paste all at once.
+> **Simpler alternative:** If you'd rather skip creating a dedicated user, you can use root for everything. 
+Skip the `CREATE USER` and `GRANT` steps, then set `DB_USER=root` (and your root password) in `api/.env`.
 
 ---
 
