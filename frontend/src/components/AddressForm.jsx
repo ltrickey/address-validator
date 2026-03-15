@@ -103,6 +103,8 @@ export default function AddressForm() {
   }, [configFields]);
 
   const postalConfig = configMap.postal_code || {};
+  const isIndia = values.country === "IN";
+  const adminAreaLabel = values.country === "CA" ? "Province" : "State";
 
   const updateValue = (key, value) => {
     setValues((prev) => ({ ...prev, [key]: value }));
@@ -117,6 +119,12 @@ export default function AddressForm() {
     if (!values.city) nextErrors.city = "Select a city.";
     if (!values.streetName) nextErrors.streetName = "Select a street name.";
     if (!values.streetNumber) nextErrors.streetNumber = "Select a street number.";
+    if (isIndia && !values.streetNumber) {
+      nextErrors.streetNumber = "Unit / House Number is required.";
+    }
+    if (values.streetNumber && streetNumbers.length > 0 && !streetNumbers.includes(values.streetNumber)) {
+      nextErrors.streetNumber = "Choose a valid street number from the list.";
+    }
 
     if (postalConfig.validation_pattern) {
       const re = new RegExp(postalConfig.validation_pattern);
@@ -135,7 +143,10 @@ export default function AddressForm() {
   const canShowCity = canShowAdmin && values.adminArea;
   const canShowStreetName = canShowCity && values.city;
   const canShowStreetNumber = canShowStreetName && values.streetName;
-  const canShowPostal = canShowStreetNumber && values.streetNumber;
+  const validStreetNumber =
+    values.streetNumber &&
+    (streetNumbers.length === 0 || streetNumbers.includes(values.streetNumber));
+  const canShowPostal = canShowStreetNumber && validStreetNumber;
 
   const onSubmit = async (event) => {
     event.preventDefault();
@@ -196,7 +207,7 @@ export default function AddressForm() {
 
         {canShowAdmin ? (
           <div className="field">
-            <label>{configMap.administrative_area?.display_label || "State / Province"}</label>
+            <label>{configMap.administrative_area?.display_label || adminAreaLabel}</label>
             <select value={values.adminArea} onChange={(e) => updateValue("adminArea", e.target.value)}>
               <option value="">Select</option>
               {adminAreas.map((area) => (
@@ -241,20 +252,24 @@ export default function AddressForm() {
 
         {canShowStreetNumber ? (
           <div className="field">
-            <label>Street Number</label>
-            <select value={values.streetNumber} onChange={(e) => updateValue("streetNumber", e.target.value)}>
-              <option value="">Select</option>
+            <label>{isIndia ? "Unit / House Number" : "Street Number"}</label>
+            <input
+              list="street-number-options"
+              value={values.streetNumber}
+              placeholder={isIndia ? "House / Unit Number" : "Street Number"}
+              onChange={(e) => updateValue("streetNumber", e.target.value)}
+              onBlur={validate}
+            />
+            <datalist id="street-number-options">
               {streetNumbers.map((number) => (
-                <option key={number} value={number}>
-                  {number}
-                </option>
+                <option key={number} value={number} />
               ))}
-            </select>
+            </datalist>
             {errors.streetNumber ? <span className="error-text">{errors.streetNumber}</span> : null}
           </div>
         ) : null}
 
-        {canShowStreetNumber ? (
+        {canShowStreetNumber && !isIndia ? (
           <div className="field">
             <label>{configMap.address_line2?.display_label || "Unit / Apt (optional)"}</label>
             <input

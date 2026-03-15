@@ -157,27 +157,12 @@ export default function MultiCountrySearch() {
       {loading ? <div className="hint">Searching...</div> : null}
 
       <div className="results">
-        <div className="results-list">
-          <h3>{activeInput === "name" ? "Matching Names" : "Matching Addresses"}</h3>
-          {results.length === 0 ? <p className="hint">No results yet.</p> : null}
-          <ul>
-            {results.map((record) => (
-              <li
-                key={record.address_id || `${record.name}-${record.street_number}`}
-                onClick={() => onSelectResult(record)}
-              >
-                {renderSuggestionLabel(record)}
-              </li>
-            ))}
-          </ul>
-        </div>
-
         <div className="results-detail">
           <h3>Selected Address</h3>
           {selected ? (
             <pre>{JSON.stringify(selected, null, 2)}</pre>
           ) : (
-            <p className="hint">Select a match to view the full record.</p>
+            <p className="hint">No address selected yet.</p>
           )}
         </div>
       </div>
