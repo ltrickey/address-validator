@@ -20,12 +20,6 @@ export const configApi = {
   getConfig(countryCode) {
     return apiGet(configBase, `/v1/config/${countryCode}`);
   },
-  searchStreets(params) {
-    return apiGet(configBase, "/v1/streets", params);
-  },
-  getStreetNumbers(params) {
-    return apiGet(configBase, "/v1/streets/numbers", params);
-  }
 };
 
 export const addressApi = {
@@ -37,6 +31,12 @@ export const addressApi = {
   },
   getCities(adminAreaId) {
     return apiGet(addressBase, `/v1/admin_areas/${adminAreaId}/cities`);
+  },
+  searchStreets(params) {
+    return apiGet(addressBase, "/v1/streets", params);
+  },
+  getStreetNumbers(params) {
+    return apiGet(addressBase, "/v1/streets/numbers", params);
   },
   verifyAddress(params) {
     return apiGet(addressBase, "/v1/address/verify", params);

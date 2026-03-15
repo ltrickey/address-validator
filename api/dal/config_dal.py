@@ -9,7 +9,7 @@ class ConfigDAL:
 
         query = """
         SELECT *
-        FROM address_format_config
+        FROM address_field_config
         WHERE country_code = %s
         """
 

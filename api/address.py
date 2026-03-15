@@ -50,15 +50,15 @@ app = FastAPI(
         `GET /v1/address` — paginated search across all addresses. All parameters are optional
         and support partial matching. Any combination may be used to narrow results.
 
-        | Parameter      | Matches against         |
-        |---------------|-------------------------|
-        | name          | name field              |
-        | address_line1 | street address line 1   |
-        | address_line2 | street address line 2   |
-        | city_id       | city name               |
-        | admin_area_id | state / province        |
-        | country_id    | ISO 2-letter country code |
-        | postal_code   | ZIP / postal code / PIN |
+        | Parameter      | Matches against              |
+        |---------------|------------------------------|
+        | name          | name (FULLTEXT)              |
+        | address       | street, city, area (FULLTEXT)|
+        | countries     | comma-separated country codes|
+        | country_id    | ISO 2-letter country code    |
+        | admin_area_id | state / province             |
+        | city_id       | city name                    |
+        | postal_code   | ZIP / postal code / PIN      |
 
         Supports `limit` (default 25, max 100) and `offset` for pagination.
 
@@ -77,23 +77,48 @@ app = FastAPI(
 @app.get("/v1/countries")
 def get_countries():
     """
-    Get all countries.
+    Get all distinct country codes present in the database.
     """
-    return {"countries": "all"}
+    return {"countries": address_dal.get_countries()}
 
 @app.get("/v1/countries/{country_id}/admin_areas")
 def get_admin_areas(country_id: str):
     """
-    Get all administrative areas for a specific country.
+    Get all distinct administrative areas (states, provinces, etc.) for a country.
     """
-    return {"admin_areas": "all"}
+    return {"admin_areas": address_dal.get_admin_areas(country_id)}
 
 @app.get("/v1/admin_areas/{admin_area_id}/cities")
 def get_cities(admin_area_id: str):
     """
-    Get all cities for a specific administrative area.
+    Get all distinct cities for an administrative area.
     """
-    return {"cities": "all"}
+    return {"cities": address_dal.get_cities(admin_area_id)}
+
+@app.get("/v1/streets")
+def get_streets(
+    country_id: str = Query(..., description="ISO 2-letter country code"),
+    admin_area_id: str = Query(..., description="Administrative area"),
+    city_id: str = Query(..., description="City name"),
+):
+    """
+    Get all distinct street names for a given country, administrative area, and city.
+    Used to populate the street name dropdown on the address entry form.
+    """
+    return {"streets": address_dal.get_street_names(country_id, admin_area_id, city_id)}
+
+@app.get("/v1/streets/numbers")
+def get_street_numbers(
+    country_id: str = Query(..., description="ISO 2-letter country code"),
+    admin_area_id: str = Query(..., description="Administrative area"),
+    city_id: str = Query(..., description="City name"),
+    street_name: str = Query(..., description="Street name"),
+):
+    """
+    Get all distinct street numbers for a given street.
+    Used to populate the street number dropdown on the address entry form.
+    """
+    return {"street_numbers": address_dal.get_street_numbers(country_id, admin_area_id, city_id, street_name)}
 
 
 @app.get("/v1/address")
@@ -121,6 +146,9 @@ def get_address(
 
     Both modes can be combined. Returns a paginated list.
     """
+    if not any([name, address, countries, country_id, admin_area_id, city_id, postal_code]):
+        raise HTTPException(status_code=400, detail="At least one search parameter is required.")
+
     country_ids = [c.strip().upper() for c in countries.split(",")] if countries else []
 
     result = address_dal.search(

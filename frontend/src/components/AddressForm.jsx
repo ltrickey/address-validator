@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { configApi, addressApi } from "../api.js";
 
 const initialValues = {
@@ -68,7 +68,7 @@ export default function AddressForm() {
   useEffect(() => {
     if (!values.city || !values.country || !values.adminArea) return;
     setLoading(true);
-    configApi
+    addressApi
       .searchStreets({
         country_id: values.country,
         admin_area_id: values.adminArea,
@@ -82,7 +82,7 @@ export default function AddressForm() {
   useEffect(() => {
     if (!values.streetName || !values.city || !values.country || !values.adminArea) return;
     setLoading(true);
-    configApi
+    addressApi
       .getStreetNumbers({
         country_id: values.country,
         admin_area_id: values.adminArea,
