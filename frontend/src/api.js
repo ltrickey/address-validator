@@ -26,11 +26,11 @@ export const addressApi = {
   getCountries() {
     return apiGet(addressBase, "/v1/countries");
   },
-  getAdminAreas(countryId) {
-    return apiGet(addressBase, `/v1/countries/${countryId}/admin_areas`);
+  getAdminAreas(country) {
+    return apiGet(addressBase, `/v1/countries/${country}/admin_areas`);
   },
-  getCities(adminAreaId) {
-    return apiGet(addressBase, `/v1/admin_areas/${adminAreaId}/cities`);
+  getCities(adminArea) {
+    return apiGet(addressBase, `/v1/admin_areas/${adminArea}/cities`);
   },
   searchStreets(params) {
     return apiGet(addressBase, "/v1/streets", params);

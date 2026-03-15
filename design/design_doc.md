@@ -105,7 +105,11 @@ Validating an address means verifying it **exists** in the database, which also 
 - A design goal is to **minimize the number of network round-trips** while still meeting functional requirements.
 
 #### Dynamic Form Behavior
-"Dynamically adjust" means form fields and labels change based on the selected country (e.g., "State" for US vs. "Province/Territory" for Canada vs. "State" for India). Auto-complete or autofill behavior is allowed but not required. Selecting a country early in the flow is a natural way to drive subsequent valid choices for state/province, city, and postal code.
+"Dynamically adjust" means form fields and labels change based on the selected country (e.g., "State" for US vs. "Province/Territory" for Canada vs. "State" for India). Selecting a country early in the flow is a natural way to drive subsequent valid choices for state/province, city, and postal code.
+
+**Cascading dropdown resets:** When a user changes a field, all downstream fields are cleared and their option lists are reset. The form returns to the restricted state appropriate for that level — e.g., changing City clears street name, street number, and postal code, and hides those form sections until new selections are made.
+
+**Postal code auto-population:** Once a street number is selected, the frontend calls `GET /v1/address/verify` without a postal code. If the response resolves to a single unique postal code (either because exactly one record matches, or because all matching records share the same postal code), the postal code field is automatically filled in. If multiple distinct postal codes exist for that address, the field remains empty for the user to enter manually.
 
 #### Data Storage — Names Required
 The database must store both **name** and **address** data, since search must support full or partial name alongside full or partial address.
@@ -292,9 +296,9 @@ The **Observer Pattern** was also considered for handling the notification of th
 CREATE TABLE international_addresses (
     address_id          INT          AUTO_INCREMENT PRIMARY KEY,
 
-    -- Person's name linked to this address (letters + spaces only)
+    -- Person's name linked to this address (letters, spaces, hyphens, apostrophes, commas, periods)
     name                VARCHAR(100) NOT NULL,
-    CONSTRAINT chk_name_alpha CHECK (name REGEXP '^[A-Za-z ]+$'),
+    CONSTRAINT chk_name_alpha CHECK (name REGEXP '^[A-Za-z ,.''-]+$'),
 
     -- Street-level fields split for dropdown UX support
     street_number       VARCHAR(20),           -- house/building number e.g. "1100", "44"
@@ -323,10 +327,6 @@ CREATE INDEX idx_postal      ON international_addresses (postal_code);
 CREATE INDEX idx_admin       ON international_addresses (administrative_area);
 CREATE INDEX idx_name        ON international_addresses (name);
 CREATE INDEX idx_street_name ON international_addresses (street_name);
-
--- Composite index for street-dropdown queries (index-only scan)
-CREATE INDEX idx_street_lookup
-    ON international_addresses (country_code, administrative_area, city, street_name);
 
 -- Full-text index for partial name / address search
 CREATE FULLTEXT INDEX idx_ft
@@ -607,18 +607,18 @@ next_offset = offset + limit
 GET /v1/address/verify
 ```
 
-**Description:** Verifies that a complete address exists exactly once in the database, and returns it formatted according to the country's postal conventions. Intended for programmatic verification and third-party API consumers.
+**Description:** Verifies that a complete address exists exactly once in the database, and returns it formatted according to the country's postal conventions. Intended for programmatic verification and third-party API consumers. `postal_code` is optional — omitting it enables the frontend to auto-resolve the postal code once a street number is selected.
 
 **Query Parameters:**
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `country_code` | string | Yes | ISO 3166-1 alpha-2 country code (e.g. `US`) |
-| `administrative_area` | string | Yes | State, province, or territory |
-| `city` | string | Yes | City or town |
-| `street_number` | string | No | House / building number |
+| `country` | string | Yes | ISO 3166-1 alpha-2 country code (e.g. `US`) |
+| `admin_area` | string | Yes | State, province, or territory name |
+| `city` | string | Yes | City name |
+| `street_number` | string | Yes | House / building number |
 | `street_name` | string | Yes | Street name |
-| `postal_code` | string | No | Postal / ZIP / PIN code |
+| `postal_code` | string | No | Postal / ZIP / PIN code — omit to auto-resolve |
 
 **Response — 200 OK (verified):**
 
@@ -641,7 +641,7 @@ GET /v1/address/verify
 }
 ```
 
-**Response — 200 OK (unverified):**
+**Response — 200 OK (unverified, no match):**
 
 ```json
 {
@@ -649,6 +649,18 @@ GET /v1/address/verify
   "count": 0
 }
 ```
+
+**Response — 200 OK (unverified, multiple matches sharing one postal code):**
+
+```json
+{
+  "status": "unverified",
+  "count": 3,
+  "postal_code": "98101"
+}
+```
+
+When all matching records share the same postal code, it is included so the frontend can auto-populate the field without requiring the user to know it.
 
 **Error Responses:**
 

@@ -70,9 +70,9 @@ export default function AddressForm() {
     setLoading(true);
     addressApi
       .searchStreets({
-        country_id: values.country,
-        admin_area_id: values.adminArea,
-        city_id: values.city
+        country: values.country,
+        admin_area: values.adminArea,
+        city: values.city
       })
       .then((data) => setStreets(data.streets || []))
       .catch((err) => setMessage(err.message))
@@ -84,15 +84,36 @@ export default function AddressForm() {
     setLoading(true);
     addressApi
       .getStreetNumbers({
-        country_id: values.country,
-        admin_area_id: values.adminArea,
-        city_id: values.city,
+        country: values.country,
+        admin_area: values.adminArea,
+        city: values.city,
         street_name: values.streetName
       })
       .then((data) => setStreetNumbers(data.street_numbers || []))
       .catch((err) => setMessage(err.message))
       .finally(() => setLoading(false));
   }, [values.streetName, values.city, values.country, values.adminArea]);
+
+  useEffect(() => {
+    if (!values.streetNumber || !values.streetName || !values.city || !values.country || !values.adminArea) return;
+    addressApi
+      .verifyAddress({
+        country: values.country,
+        admin_area: values.adminArea,
+        city: values.city,
+        street_name: values.streetName,
+        street_number: values.streetNumber,
+      })
+      .then((data) => {
+        const postal =
+          (data.status === "verified" && data.address?.postal_code) ||
+          (data.status === "unverified" && data.postal_code);
+        if (postal) {
+          setValues((prev) => ({ ...prev, postalCode: postal }));
+        }
+      })
+      .catch(() => {});
+  }, [values.streetNumber, values.streetName, values.city, values.country, values.adminArea]);
 
   const configMap = useMemo(() => {
     const map = {};
@@ -156,9 +177,9 @@ export default function AddressForm() {
     setLoading(true);
     try {
       const payload = {
-        country_id: values.country,
-        admin_area_id: values.adminArea,
-        city_id: values.city,
+        country: values.country,
+        admin_area: values.adminArea,
+        city: values.city,
         street_number: values.streetNumber,
         street_name: values.streetName,
         postal_code: values.postalCode
@@ -188,12 +209,15 @@ export default function AddressForm() {
           <label>Country</label>
           <select
             value={values.country}
-            onChange={(e) =>
-              setValues({
-                ...initialValues,
-                country: e.target.value
-              })
-            }
+            onChange={(e) => {
+              setValues({ ...initialValues, country: e.target.value });
+              setAdminAreas([]);
+              setCities([]);
+              setStreets([]);
+              setStreetNumbers([]);
+              setStatus(null);
+              setErrors({});
+            }}
           >
             <option value="">Select country</option>
             {countries.map((country) => (
@@ -208,7 +232,14 @@ export default function AddressForm() {
         {canShowAdmin ? (
           <div className="field">
             <label>{configMap.administrative_area?.display_label || adminAreaLabel}</label>
-            <select value={values.adminArea} onChange={(e) => updateValue("adminArea", e.target.value)}>
+            <select value={values.adminArea} onChange={(e) => {
+              setValues((prev) => ({ ...prev, adminArea: e.target.value, city: "", streetName: "", streetNumber: "", addressLine2: "", postalCode: "" }));
+              setCities([]);
+              setStreets([]);
+              setStreetNumbers([]);
+              setStatus(null);
+              setErrors({});
+            }}>
               <option value="">Select</option>
               {adminAreas.map((area) => (
                 <option key={area} value={area}>
@@ -223,7 +254,13 @@ export default function AddressForm() {
         {canShowCity ? (
           <div className="field">
             <label>{configMap.city?.display_label || "City"}</label>
-            <select value={values.city} onChange={(e) => updateValue("city", e.target.value)}>
+            <select value={values.city} onChange={(e) => {
+              setValues((prev) => ({ ...prev, city: e.target.value, streetName: "", streetNumber: "", addressLine2: "", postalCode: "" }));
+              setStreets([]);
+              setStreetNumbers([]);
+              setStatus(null);
+              setErrors({});
+            }}>
               <option value="">Select</option>
               {cities.map((city) => (
                 <option key={city} value={city}>
@@ -238,7 +275,12 @@ export default function AddressForm() {
         {canShowStreetName ? (
           <div className="field">
             <label>Street Name</label>
-            <select value={values.streetName} onChange={(e) => updateValue("streetName", e.target.value)}>
+            <select value={values.streetName} onChange={(e) => {
+              setValues((prev) => ({ ...prev, streetName: e.target.value, streetNumber: "", addressLine2: "", postalCode: "" }));
+              setStreetNumbers([]);
+              setStatus(null);
+              setErrors({});
+            }}>
               <option value="">Select</option>
               {streets.map((street) => (
                 <option key={street} value={street}>
@@ -257,7 +299,11 @@ export default function AddressForm() {
               list="street-number-options"
               value={values.streetNumber}
               placeholder={isIndia ? "House / Unit Number" : "Street Number"}
-              onChange={(e) => updateValue("streetNumber", e.target.value)}
+              onChange={(e) => {
+                setValues((prev) => ({ ...prev, streetNumber: e.target.value, addressLine2: "", postalCode: "" }));
+                setStatus(null);
+                setErrors({});
+              }}
               onBlur={validate}
             />
             <datalist id="street-number-options">
