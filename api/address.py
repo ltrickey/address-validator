@@ -54,10 +54,10 @@ app = FastAPI(
         `GET /v1/address` — paginated search across all addresses. All parameters are optional
         and support partial matching. Any combination may be used to narrow results.
 
-        | Parameter    | Matches against              |
-        |-------------|------------------------------|
-        | name        | name (FULLTEXT)              |
-        | address     | street, city, area (FULLTEXT)|
+        | Parameter    | Matches against                   |
+        |-------------|-----------------------------------|
+        | name        | name column (prefix match)        |
+        | address     | street, city, area (FULLTEXT)     |
         | countries   | comma-separated country codes|
         | country     | ISO 2-letter country code    |
         | admin_area  | state / province name        |
@@ -134,7 +134,7 @@ def get_street_numbers(
 
 @app.get("/v1/address")
 def get_address(
-    name: Optional[str] = Query(default=None, description="Partial name — FULLTEXT matched against the name column"),
+    name: Optional[str] = Query(default=None, description="Partial name — prefix matched against the name column (e.g. 'Ja' matches 'James', 'Jane')"),
     address: Optional[str] = Query(default=None, description="Partial address text — FULLTEXT matched across street, city, and administrative area"),
     countries: Optional[str] = Query(default=None, description="Comma-separated ISO country codes to restrict free-text results (e.g. US,CA)"),
     country: Optional[str] = Query(default=None, description="Exact ISO country code filter — used for dropdown population"),
@@ -148,7 +148,7 @@ def get_address(
     Search for addresses. Supports two modes, combinable in a single request:
 
     **Free-text search** (verification form / search UI):
-    - `name` — partial name matched via FULLTEXT index
+    - `name` — prefix match on name column (e.g. `Ja` matches "James", "Jane")
     - `address` — partial address text matched across street, city, and administrative area
     - `countries` — optional comma-separated country filter (e.g. `US,CA,IN`)
 
@@ -194,9 +194,13 @@ def verify_address(
     """
     Verify that a complete address exists in the database.
 
-    All parameters are required. Returns a verified status and the address
-    formatted according to the country-specific template. Returns unverified
-    if zero or more than one record matches.
+    All parameters are required except `postal_code`. Omitting `postal_code`
+    enables the frontend to auto-resolve it: if all matching records share one
+    postal code, it is returned in the response for auto-population.
+
+    Returns `status: verified` with the address formatted according to the
+    country-specific template. Returns `status: unverified` if zero or more
+    than one record matches.
     """
     matches = address_dal.verify(
         country_code=country,
