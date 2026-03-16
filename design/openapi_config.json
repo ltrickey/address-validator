@@ -1,1 +1,203 @@
-{"openapi":"3.1.0","info":{"title":"API for Address Configuration","description":"\n        API for Address Configuration as part of the Team Project \n        CPSC-5200-02-Team4 for Seattle University.\n\n        Includes the following endpoints:\n        - GET /v1/config/{countryCode}\n            Retrieve the address format configuration for a specific country.\n            Helps the client render the correct address form.\n    ","contact":{"name":"CPSC-5200-02-Team4","url":"https://github.com/AJ199/CPSC-5200-02-Team4"},"version":"1.0.0"},"paths":{"/health-check":{"get":{"summary":"Health Check","description":"Check the health of the API.","operationId":"health_check_health_check_get","responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{}}}}}}},"/":{"get":{"summary":"Health Check","description":"Check the health of the API.","operationId":"health_check__get","responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{}}}}}}},"/v1/config/{countryCode}":{"get":{"summary":"Get Config","description":"Retrieve the address format configuration for a specific country.\n\n- **countryCode**: The two letter code of the country for which to retrieve the configuration","operationId":"get_config_v1_config__countryCode__get","parameters":[{"name":"countryCode","in":"path","required":true,"schema":{"type":"string","title":"Countrycode"}}],"responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{}}}},"422":{"description":"Validation Error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HTTPValidationError"}}}}}}}},"components":{"schemas":{"HTTPValidationError":{"properties":{"detail":{"items":{"$ref":"#/components/schemas/ValidationError"},"type":"array","title":"Detail"}},"type":"object","title":"HTTPValidationError"},"ValidationError":{"properties":{"loc":{"items":{"anyOf":[{"type":"string"},{"type":"integer"}]},"type":"array","title":"Location"},"msg":{"type":"string","title":"Message"},"type":{"type":"string","title":"Error Type"},"input":{"title":"Input"},"ctx":{"type":"object","title":"Context"}},"type":"object","required":["loc","msg","type"],"title":"ValidationError"}}}}
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API for Address Configuration",
+    "description": "\n        API for Address Configuration as part of the Team Project \n        CPSC-5200-02-Team4 for Seattle University.\n\n        Includes the following endpoints:\n        - GET /v1/config/{countryCode}\n            Retrieve the address format configuration for a specific country.\n            Helps the client render the correct address form.\n    ",
+    "contact": {
+      "name": "CPSC-5200-02-Team4",
+      "url": "https://github.com/AJ199/CPSC-5200-02-Team4"
+    },
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/health-check": {
+      "get": {
+        "summary": "Health Check",
+        "description": "Returns `OK` when the service is running and reachable.",
+        "operationId": "health_check_health_check_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthCheckResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/config/{countryCode}": {
+      "get": {
+        "summary": "Get Address Format Config",
+        "description": "Retrieve the address field configuration for a specific country. Each row describes one field (label, display order, whether it is required) so the client can render the correct address form for that country.",
+        "operationId": "get_config_v1_config__countryCode__get",
+        "parameters": [
+          {
+            "name": "countryCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "ISO 2-letter country code (e.g. `US`, `CA`, `IN`).",
+              "examples": [
+                "US"
+              ],
+              "title": "Countrycode"
+            },
+            "description": "ISO 2-letter country code (e.g. `US`, `CA`, `IN`)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No configuration found for the given country code.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AddressFieldConfig": {
+        "properties": {},
+        "additionalProperties": true,
+        "type": "object",
+        "title": "AddressFieldConfig",
+        "description": "A single row from the address_field_config table describing how one\nfield should be displayed for a given country."
+      },
+      "ConfigResponse": {
+        "properties": {
+          "config": {
+            "items": {
+              "$ref": "#/components/schemas/AddressFieldConfig"
+            },
+            "type": "array",
+            "title": "Config",
+            "description": "Ordered list of address field configuration rows for the requested country."
+          }
+        },
+        "type": "object",
+        "required": [
+          "config"
+        ],
+        "title": "ConfigResponse"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Human-readable description of the error.",
+            "examples": [
+              "No config found for country 'ZZ'."
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ErrorResponse"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthCheckResponse": {
+        "properties": {
+          "healthCheck": {
+            "type": "string",
+            "title": "Healthcheck",
+            "description": "Returns `OK` when the service is healthy.",
+            "examples": [
+              "OK"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "healthCheck"
+        ],
+        "title": "HealthCheckResponse"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

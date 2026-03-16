@@ -26,11 +26,11 @@ class ConfigResponse(BaseModel):
 
 
 class HealthCheckResponse(BaseModel):
-    healthCheck: str = Field(..., description="Returns `OK` when the service is healthy.", example="OK")
+    healthCheck: str = Field(..., description="Returns `OK` when the service is healthy.", examples=["OK"])
 
 
 class ErrorResponse(BaseModel):
-    detail: str = Field(..., description="Human-readable description of the error.", example="No config found for country 'ZZ'.")
+    detail: str = Field(..., description="Human-readable description of the error.", examples=["No config found for country 'ZZ'."])
 
 
 app = FastAPI(
@@ -79,7 +79,7 @@ def health_check():
     ),
 )
 def get_config(
-    countryCode: str = Path(..., description="ISO 2-letter country code (e.g. `US`, `CA`, `IN`).", example="US"),
+    countryCode: str = Path(..., description="ISO 2-letter country code (e.g. `US`, `CA`, `IN`).", examples=["US"]),
 ):
     """
     Retrieve the address format configuration for a specific country.
