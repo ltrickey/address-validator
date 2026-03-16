@@ -62,7 +62,7 @@ CREATE INDEX idx_admin       ON international_addresses (administrative_area);
 CREATE INDEX idx_name        ON international_addresses (name);
 CREATE INDEX idx_street_name ON international_addresses (street_name);
 CREATE FULLTEXT INDEX idx_ft
-    ON international_addresses (name, street_number, street_name, address_line2, address_line3, city, administrative_area);
+    ON international_addresses (street_number, street_name, address_line2, address_line3, city, administrative_area);
 
 -- ============================================================================
 -- HOW TO USE THE SPLIT SCHEMA FOR THE STREET DROPDOWN

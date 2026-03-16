@@ -30,7 +30,7 @@ class AddressDAL:
 
         if address_text:
             conditions.append(
-                "MATCH(name, street_number, street_name, address_line2, address_line3, "
+                "MATCH(street_number, street_name, address_line2, address_line3, "
                 "city, administrative_area) AGAINST(%s IN BOOLEAN MODE)"
             )
             params.append(address_text + "*")
