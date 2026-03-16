@@ -358,7 +358,7 @@ CREATE INDEX idx_street_name ON international_addresses (street_name);
 
 -- Full-text index for partial name / address search
 CREATE FULLTEXT INDEX idx_ft
-    ON international_addresses (name, street_number, street_name, address_line2, address_line3, city, administrative_area);
+    ON international_addresses (street_number, street_name, address_line2, address_line3, city, administrative_area);
 ```
 
 ##### address_field_config
