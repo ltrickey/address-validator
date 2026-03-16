@@ -133,7 +133,7 @@ The following viewpoints were selected to address the concerns identified in sec
 
 #### 2.2.1 Context
 
-The context diagram shows the system as a black box, identifying the external actors (end user, API consumer) and the services the system provides.
+The Level 0 Data Flow Diagram shows the system as a black box, identifying the external actors (end user, API consumer) and the services the system provides.
 
 ![][context_diagram]
 
@@ -278,7 +278,7 @@ All user interactions follow a synchronous request/response pattern: the user ac
 No unusual resource constraints were identified. Address and configuration data are read-only at runtime, so the database requires no write capacity beyond the initial seed. Memory and CPU requirements are standard for a lightweight REST API serving read-only queries.
 
 #### 2.2.12 Deployment
-The two API services are deployed as separate Docker containers. This reflects their different call patterns: the Config API is called once per country selection and its data changes rarely, making it a candidate for aggressive caching and independent scaling; the Address API is called repeatedly as the user fills the form and on every search query. Separating them allows each to be scaled independently based on observed load.
+The two API services are set up to be deployed as separate Docker containers. This reflects their different call patterns: the Config API is called once per country selection and its data changes rarely, making it a candidate for aggressive caching and independent scaling; the Address API is called repeatedly as the user fills the form and on every search query. Separating them allows each to be scaled independently based on observed load.
 
 Each container carries its own copy of the DAL code and connects directly to the shared MySQL database. `AddressAPI` uses both `AddressDAL` and `ConfigDAL` (the latter to format verified addresses); `ConfigAPI` uses only `ConfigDAL`. Duplicating `ConfigDAL` across containers is intentional — it avoids inter-service HTTP calls and keeps each container self-contained.
 
