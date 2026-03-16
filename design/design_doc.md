@@ -23,17 +23,15 @@ Table of Contents
     * 2.2.3 [Logical](#223-logical)
     * 2.2.4 [Dependency](#224-dependency)
     * 2.2.5 [Information](#225-information)
-    * 2.2.6 [Patterns](#226-patterns)
-    * 2.2.7 [Interface](#227-interface)
-    * 2.2.8 [Structure](#228-structure)
-    * 2.2.9 [Interaction](#229-interaction)
-    * 2.2.10 [State dynamics](#2210-state-dynamics)
-    * 2.2.11 [Algorithm](#2211-algorithm)
-    * 2.2.12 [Resources](#2212-resources)
-    * 2.2.13 [Physical](#2213-physical)
-    * 2.2.14 [Deployment](#2214-deployment)
-    * 2.2.15 [Concurrency](#2215-concurrency)
-    * 2.2.16 [Behavioral](#2216-behavioral)
+    * 2.2.6 [Interface](#226-interface)
+    * 2.2.7 [Structure](#227-structure)
+    * 2.2.8 [Interaction](#228-interaction)
+    * 2.2.9 [State dynamics](#229-state-dynamics)
+    * 2.2.10 [Algorithm](#2210-algorithm)
+    * 2.2.11 [Resources](#2211-resources)
+    * 2.2.12 [Deployment](#2212-deployment)
+    * 2.2.13 [Concurrency](#2213-concurrency)
+    * 2.2.14 [Behavioral](#2214-behavioral)
   * 2.3 [Design Views](#23-design-views)
 * 3 [Appendixes](#3-appendixes)
 
@@ -41,22 +39,24 @@ Table of Contents
 | Name | Date    | Reason For Changes  | Version   |
 | ---- | ------- | ------------------- | --------- |
 | Lynn | 3.13.26 | Combining prev work into new document |  |
-|      |         |                     |           |
+|  All | 3.15.26 | Updating for final submit |       1    |
 |      |         |                     |           |
 
 ## 1. Introduction
 
 ### 1.1 Document Purpose
-This Software Design Description (SDD) describes the architecture and design decisions for the Address Verification System, developed as a team project for CPSC 5200 Software Architecture and Design (26WQ) at Seattle University. It is intended for the development team, course instructors, and anyone who needs to understand, evaluate, or maintain the system.
+This Software Design Description (SDD) describes the architecture and design decisions for the Address Verification System, developed as a team project for CPSC 5200 Software Architecture and Design (26WQ) at Seattle University. 
+It is intended for the development team, course instructors, and anyone who needs to understand, evaluate, or maintain the system.
 
 **Team Members:** Sritha Krishna, Yashashree Bedmutha, Lynn Trickey, Anurag Jindal
 
 ### 1.2 Subject Scope
-Handling postal addresses is a pervasive challenge in enterprise software: nearly every country structures its postal addresses in a unique and often incompatible way. This system addresses that problem by delivering a web-based Address Verification System with the following capabilities:
+Handling postal addresses is a pervasive challenge in enterprise software: nearly every country structures its postal addresses in a unique and often incompatible way. 
+This system addresses that problem by delivering a web-based Address Verification System with the following capabilities:
 
 - **Dynamic Address Forms** — A web UI that renders country-specific address forms, adjusting fields, labels, validation rules, and constrained input controls (dropdowns, selects) based on the selected country.
 - **Address Validation** — Client-side format validation followed by server-side verification that the address exists in the database.
-- **Address Search** — The ability to search for an address within a specific country, or to search across all supported countries, by full or partial name or address.
+- **Address Search** — The ability to search for an address within a specific country, or to search across multiple selected countries, by full or partial name or address.
 - **HTTP API** — A RESTful API (callable via curl or Postman) that exposes all functionality for programmatic or third-party access, with documentation available alongside the API.
 - **Performance** — Address searches must return results in under 75ms and the system must support at least 1,000 concurrent requests. The database is seeded with a large number of addresses distributed across supported countries proportionally by population.
 
@@ -84,17 +84,16 @@ The initial supported countries are the United States, Canada, and India, with t
 | IEEE 1016-2009 | Standard for Software Design Descriptions |
 
 ### 1.5 Document Overview
-Section 2 contains the body of the design. It identifies stakeholder concerns (2.1), describes the selected architectural viewpoints including composition, patterns, and interface (2.2), and provides the concrete design views — diagrams, data model, API documentation, and UI wireframes (2.3). Section 3 contains appendices.
+Section 2 contains the body of the design. It identifies stakeholder concerns (2.1), describes the selected architectural viewpoints — each with its supporting diagrams embedded inline (2.2), and provides reference material including the data model, API documentation, and UI wireframes (2.3). Section 3 contains appendices.
 
 ### 1.6 Requirements Clarifications
 The following clarifications were provided by the course instructor in response to team questions during the project. These directly shaped design decisions documented in this SDD.
 
-#### UI Structure — Three Distinct Features
-The system implements three separate UI elements, each with distinct behavior:
+#### UI Structure — Three Features
 
 1. **Address Entry Form** — A country-specific form where it is not possible to enter an incorrect address. All fields must be chosen from valid lists or immediately validated against valid choices. The user may not submit free-form invalid data. Validated on entry; the form does not wait until all fields are filled to report errors.
 2. **Single-Country Search** — A search form that accepts full or partial name or address within a specified country. Incorrect or partial input is allowed; the system returns matching results or an empty result set.
-3. **Multi-Country Search** — A search form that accepts full or partial name or address across a user-specified list of countries (not necessarily all countries). Incorrect or partial input is allowed; the system must gracefully handle zero results, a small result set, or a very large result set.
+3. **Multi-Country Search (note: same ui element as above with more than one country selected)** — A search form that accepts full or partial name or address across a user-specified list of countries (not necessarily all countries). Incorrect or partial input is allowed; the system must gracefully handle zero results, a small result set, or a very large result set.
 
 #### Address Validation — Existence, Not Just Format
 Validating an address means verifying it **exists** in the database, which also implies valid format. For the address entry form, the UI must prevent a user from entering anything invalid — all choices come from constrained lists or are immediately validated on entry. Address Line 2 (apartment, suite, unit) is **not** required to be validated against existence.
@@ -106,10 +105,6 @@ Validating an address means verifying it **exists** in the database, which also 
 
 #### Dynamic Form Behavior
 "Dynamically adjust" means form fields and labels change based on the selected country (e.g., "State" for US vs. "Province/Territory" for Canada vs. "State" for India). Selecting a country early in the flow is a natural way to drive subsequent valid choices for state/province, city, and postal code.
-
-**Cascading dropdown resets:** When a user changes a field, all downstream fields are cleared and their option lists are reset. The form returns to the restricted state appropriate for that level — e.g., changing City clears street name, street number, and postal code, and hides those form sections until new selections are made.
-
-**Postal code auto-population:** Once a street number is selected, the frontend calls `GET /v1/address/verify` without a postal code. If the response resolves to a single unique postal code (either because exactly one record matches, or because all matching records share the same postal code), the postal code field is automatically filled in. If multiple distinct postal codes exist for that address, the field remains empty for the user to enter manually.
 
 #### Data Storage — Names Required
 The database must store both **name** and **address** data, since search must support full or partial name alongside full or partial address.
@@ -123,34 +118,33 @@ External APIs (e.g., geocoding services) may be used as a **source of seed data*
 ---
 
 ## 2. Design
-> This section is the body of the SDD and should detail the nature and approach of the design.
 
 ### 2.1 Stakeholder Concerns
-> Identify the different type of stakeholders to whom the SDD will be of interest and their concerns on the design subject. For example, on a prescriptive design, software developers are one of the main stakeholders and their concerns could be functionality and software interoperability, whereas operators may be more concerned with configurability and deployment options.
 
-> Usual design stakeholders include users, developers, operators, software designers, system integrators, maintainers, acquirers, and project managers. Design concerns are usually aligned with functional or non-functional properties like functionality, reliability, performance, or maintainability. Concerns can also be more specific or abstract like the feasibility of constructing and deploying the system, or e potential risks and impacts of the system to its stakeholders throughout its life cycle.
-
-> The specific stakeholders entries should:
-* Be identifiable.
-* State their design concerns.
-* Reference the design views that address such concerns.
+| Stakeholder | Design Concerns | Design Views That Address Them |
+|-------------|----------------|-------------------------------|
+| **End Users** | Can they enter a valid address without errors? Will the form guide them to valid choices? Will results come back quickly? | State dynamics (2.2.9), Algorithm (2.2.10), Wireframes (2.3), Performance requirements (1.6) |
+| **Classmates / Peer Reviewers** | How do the layers interact? Where does validation live? How do you add a new country? Is the codebase maintainable? | Logical / class diagram (2.2.3), Composition (2.2.2), Dependency (2.2.4), Data model (2.3) |
+| **Course Instructors** | Does the architecture satisfy the stated requirements? Are appropriate patterns applied and justified? Are design decisions documented with rationale? | All sections, especially Composition (2.2.2), Information (2.2.5), and Requirements Clarifications (1.6) |
 
 ### 2.2 Selected Viewpoints
-> Identify and describe the viewpoints that were selected in order to address the stakeholders' concern identified in section 2.1. A viewpoint defines the perspective from which a design view is taken. Each selected viewpoint should state what concerns it addresses and identify the visualization language(s) it uses to do so.
 
-> For example in order to address interoperability concerns an SDD author may choose to utilize an Interface viewpoint. The author must then also choose which visualization languages are appropriate for that viewpoint and the design subject, some options may be UML Component diagrams, Interface Definition Language (IDL), or OpenAPI specification.
-
-> See IEEE 1016-1998
+The following viewpoints were selected to address the concerns identified in section 2.1. Each is described below and supported by concrete views in section 2.3.
 
 #### 2.2.1 Context
-Helps describe the design subject as a black box. It can depict the subject in terms of offered services, actors, system boundaries, and design subject's scope. Example visualization languages include UML use case diagram.
+
+The context diagram shows the system as a black box, identifying the external actors (end user, API consumer) and the services the system provides.
 
 ![][context_diagram]
 
 #### 2.2.2 Composition
-Describes the way the design subject is (recursively) structured into constituent subsystems and (pluggable) components, buy vs. build, reuse of components. Can be broken down into Logical and Physical composition viewpoints. Example visualization languages include UML package diagram, UML component diagram, UML deployment diagram.
 
-##### Architecture Style and Patterns 
+The system is composed of a React frontend, two FastAPI backend services, and a MySQL database. The following subsections describe the structure of the backend services and the architectural patterns that guided their design.
+
+##### Two-Service Backend
+The backend is split into two independent FastAPI applications: an **Address API** (`address.py`, port 8000) that handles address search, verification, and dropdown population, and a **Config API** (`config.py`, port 8001) that serves country-specific form configuration. They share the same MySQL database but run as separate processes (and in production, separate containers). This separation reflects their different call patterns: the Address API is called repeatedly as the user fills the form, while the Config API is called once per country selection. Each carries its own copy of the DAL code it needs.
+
+##### Architecture Style and Patterns
 - The **Client-Server Architecture** was used because our system has an inherent need to have a division of labor between the UI and data processing. The React Dynamic Frontend must run within a web browser to provide a highly adaptive user interface, while the centralized backend API server requires direct database access to handle heavy search queries and address lookup and formatting rules. This strict separation ensures the frontend remains lightweight, centralizes our data management for simplified security, and allows the server to efficiently support multiple different clients simultaneously.
 
 - The **Layered Architecture** was used to ensure that responsibilities are cleanly separated between the UI, API routing controllers, Data Access Layer, and database. This is achieved by ensuring that only a specific layer talks to its next neighbors, e.g., UI should not directly write to the database but should interact with the API. This has ensured a very high level of modularity and separation of concerns.This has made our system much easier to maintain and test because we can modify any layer without breaking the functionality of others.
@@ -159,18 +153,66 @@ Describes the way the design subject is (recursively) structured into constituen
 
 - The **Facade Pattern** was implemented via our Data Access Layer (DAL) to simplify and centralize all complex database interactions. Rather than forcing each individual API controller to duplicate raw SQL queries, manage DB connections and query execution, and parse data, the DAL provides a single, high-level abstraction for the subsystem. This ensures that the main API controllers remain clean, straightforward, and loosely coupled from the intricacies of the storage layer, which drastically reduces code duplication and errors while making it easy to update database queries in a single place.
 
+##### C4 Diagrams
 
+![][c4_1]
+
+![][c4_2]
+
+![][c4_3]
 
 #### 2.2.3 Logical
-Describes static structure such as classes, interfaces, and their relationships. Example visualization languages include UML class diagram, and UML object diagram.
+Describes static structure such as classes, interfaces, and their relationships. The class diagram below shows the two FastAPI applications, the Data Access Layer classes they depend on, and the database tables those classes query.
+
+![][class_diagram]
+
+**Key relationships:**
+- `AddressAPI` depends on both `AddressDAL` (for all address queries) and `ConfigDAL` (to fetch country config when formatting a verified address).
+- `ConfigAPI` depends solely on `ConfigDAL`.
+- Both DAL classes delegate all database connectivity to the shared `get_connection()` factory in `db.py`.
+- `ConfigDAL` queries only `address_field_config`; `AddressDAL` queries only `international_addresses`.
 
 #### 2.2.4 Dependency
-Interconnection, sharing, and parameterization
+The system has a strict dependency boundary between frontend and backend: they share no code and communicate exclusively via HTTP/JSON.
+
+**Backend dependencies** (`api/requirements.txt`):
+| Package | Role |
+|---------|------|
+| `fastapi[standard]` | Web framework + Uvicorn ASGI server |
+| `mysql-connector-python` | MySQL database driver |
+| `python-dotenv` | Load environment variables from `.env` |
+
+**Frontend dependencies** (`frontend/package.json`):
+| Package | Role |
+|---------|------|
+| `react` / `react-dom` | UI rendering (v18) |
+| `react-router-dom` | Client-side routing (v6) |
+| `vite` | Dev server and production bundler |
+
+**Runtime dependencies:**
+- Two FastAPI processes (ports 8000 and 8001)
+- MySQL server with the `address_verification` database
+- A web browser (the only supported client)
 
 #### 2.2.5 Information
-<!-- TODO -->
 
+This section documents key data design decisions: the street schema split, pagination strategy, and design patterns considered and rejected.
 
+##### Level 1 Data Flow Diagram
+
+![][dfd_diagram]
+
+##### Street Number / Street Name Split
+
+A key design decision was to store street number and street name as separate columns (`street_number` and `street_name`) rather than a single combined `address_line_1` field.
+
+The original schema stored the full street address in one field (e.g., `"350 Queen St W"`). This created an unsolvable problem for the constrained-input form requirement: to populate a dropdown while the user is typing, the API would need to query partial matches against a combined field — but partial matching on `"350 Queen St W"` could match on the number, the name, or both, returning an unmanageably large and ambiguous result set. More critically, there is no clean way to enumerate all valid street addresses from a combined column as a finite dropdown list, which means the user could potentially type a value that looks plausible but doesn't exist — violating the core requirement that the form must prevent incorrect input entirely.
+
+Splitting the field into two separate columns solves this directly:
+- `GET /v1/streets` queries `SELECT DISTINCT street_name` for a given country, admin area, and city — a bounded, enumerable list that populates a dropdown cleanly.
+- `GET /v1/streets/numbers` queries `SELECT DISTINCT street_number` for a given street — a small list (typically dozens of house numbers for one street) that populates a second dropdown.
+
+Each selection is constrained to values that exist in the database, making it structurally impossible for the user to compose an address that doesn't exist. This is what satisfies the requirement that the address entry form prevents invalid input — not just format validation, but existence validation through constrained choices at every step.
 
 ##### Pagination Strategy
 
@@ -185,7 +227,7 @@ Offset/limit pagination was chosen over cursor-based (keyset) pagination for the
 - The system requires the UI to display page numbers and support jumping to arbitrary pages, which cursor-based pagination cannot support.
 - The implementation complexity of cursor-based pagination is not justified given the data characteristics.
 
-**Caching at the DAL:** Because address data changes infrequently, the Data Access Layer (DAL) is the appropriate place to cache paginated results. The full set of filter parameters plus `limit` and `offset` forms the cache key. The `total` count (which requires a separate `COUNT(*)` query) is especially valuable to cache since it almost never changes. The API layer does not cache — it passes `limit` and `offset` directly to the DAL without transformation.
+**Caching at the DAL (not implemented, but for future):** Because address data changes infrequently, the Data Access Layer (DAL) is the appropriate place to cache paginated results. The full set of filter parameters plus `limit` and `offset` could form the cache key. The `total` count (which requires a separate `COUNT(*)` query) is especially valuable to cache since it almost never changes. The API layer does not cache — it passes `limit` and `offset` directly to the DAL without transformation.
 
 ##### Rejected Design Patterns
 
@@ -194,72 +236,105 @@ The **State Pattern** was also considered for handling the form progress of the 
 The **Observer Pattern** was also considered for handling the notification of the frontend about changes in metadata, but it was abandoned because our system is based solely on synchronous, client-initiated HTTP requests. A publish-subscribe system would unnecessarily complicate the backend without offering any benefit to our address validation and search functionality.
 
 #### 2.2.6 Interface
-<!-- TODO -->
+The system exposes two RESTful HTTP interfaces, one per FastAPI service. All endpoints use GET with JSON responses. There are no POST, PUT, or DELETE operations — the database is read-only at runtime.
+
+**Design decisions:**
+- **GET-only:** All operations are safe and idempotent. Address data and configuration are never mutated through the API.
+- **Two base URLs:** The Config API (port 8001) and Address API (port 8000) are deployed as separate processes. The frontend `api.js` module is configured with both base URLs and routes requests to the appropriate service.
+- **CORS:** Each service is configured to accept browser requests only from the frontend's origin (default: `http://localhost:5173`). This is set via the `ALLOWED_ORIGIN` environment variable.
+
+Full endpoint specifications are in the API Documentation section of 2.3.
 
 #### 2.2.7 Structure
-<!-- TODO -->
+The system is structured as four layers with strict downward dependencies: the React frontend calls the two FastAPI services, which delegate all database access to the DAL, which issues SQL against MySQL. No layer skips a level. The C4 diagrams in section 2.2.2 visualize this at the system, container, and component levels.
 
 #### 2.2.8 Interaction
-<!-- TODO -->
+All user interactions follow a synchronous request/response pattern: the user acts, the frontend makes one or more HTTP calls, the API queries the database, and the result is rendered. There are two primary interaction flows, each documented as a sequence diagram in section 2.3:
 
-#### 2.2.9 State dynamics
-<!-- TODO -->
+1. **Address Entry Form** — The user selects a country, which triggers a config fetch and cascading dropdown population (admin area → city → street → street number → postal code auto-resolution). Each step makes one API call; no step proceeds until the previous resolves.
+2. **Multi-Country Search** — The user types a name or address query. The frontend waits 300ms after the user stops typing before issuing a search, to avoid sending a separate request for every keystroke. Results are paginated; selecting a result calls the verify endpoint to retrieve the formatted address.
 
-#### 2.2.10 Algorithm
-<!-- TODO -->
+##### Render Form — Part 1: Form Population
 
-#### 2.2.11 Resources
-<!-- TODO -->
+![][seq_form_population]
 
-#### 2.2.12 Physical
-<!-- TODO -->
+##### Render Form — Part 2: Validation and Submission
 
-#### 2.2.13 Deployment
-<!-- TODO -->
-
-#### 2.2.14 Concurrency
-<!-- TODO -->
-
-#### 2.2.15 Behavioral
-<!-- TODO -->
-
-### 2.3 Design Views
-> This sub-section, depending on the nature of the design activity, should contain enough information to implement the product (prescriptive architecture) or enough information for others to understand how to maintain or adapt the existing product (descriptive architecture).
-
-> The specific views should:
-* Be uniquely identifiable
-* Identify the viewpoint of which it is an instance
-* Provide the view representation according to the viewpoint languages
-* Record the relevant design decisions made as they relate to the presented view's elements, see IEEE 42010:2011 5.8.2
-
----
-
-
-#### Level 1 DFD Diagram
-
-![][dfd_diagram]
-
----
-
-#### Sequence Diagrams
+![][seq_form_submission]
 
 ##### Search Across Countries
 
 ![][seq_search]
 
-##### Render Form and Verify Country Specific Address
+#### 2.2.9 State dynamics
 
-![][seq_form]
+**Cascading dropdown resets:** When a user changes a field, all downstream fields are cleared and their option lists are reset. The form returns to the restricted state appropriate for that level — e.g., changing City clears street name, street number, and postal code, and hides those form sections until new selections are made.
 
----
+#### 2.2.10 Algorithm
 
-#### C4 Diagrams
+**Postal code auto-population:** Once a street number is selected, the frontend calls `GET /v1/address/verify` without a postal code. If the response resolves to a single unique postal code (either because exactly one record matches, or because all matching records share the same postal code), the postal code field is automatically filled in. If multiple distinct postal codes exist for that address, the field remains empty for the user to enter manually.
 
-![][c4_1]
+#### 2.2.11 Resources
+No unusual resource constraints were identified. Address and configuration data are read-only at runtime, so the database requires no write capacity beyond the initial seed. Memory and CPU requirements are standard for a lightweight REST API serving read-only queries.
 
-![][c4_2]
+#### 2.2.12 Deployment
+The two API services are deployed as separate Docker containers. This reflects their different call patterns: the Config API is called once per country selection and its data changes rarely, making it a candidate for aggressive caching and independent scaling; the Address API is called repeatedly as the user fills the form and on every search query. Separating them allows each to be scaled independently based on observed load.
 
-![][c4_3]
+Each container carries its own copy of the DAL code and connects directly to the shared MySQL database. `AddressAPI` uses both `AddressDAL` and `ConfigDAL` (the latter to format verified addresses); `ConfigAPI` uses only `ConfigDAL`. Duplicating `ConfigDAL` across containers is intentional — it avoids inter-service HTTP calls and keeps each container self-contained.
+
+```
+┌─────────────────────────────────────────────────┐
+│  Browser (React frontend)                        │
+│  Calls :8000 for address ops                     │
+│  Calls :8001 for config/form rendering           │
+└───────────────┬─────────────────┬───────────────┘
+                │                 │
+     ┌──────────▼──────┐ ┌────────▼──────────┐
+     │  Address API    │ │   Config API      │
+     │  Container      │ │   Container       │
+     │  :8000          │ │   :8001           │
+     │  AddressDAL     │ │   ConfigDAL       │
+     │  ConfigDAL      │ │                   │
+     └──────────┬──────┘ └────────┬──────────┘
+                │                 │
+                └────────┬────────┘
+                         │
+               ┌─────────▼─────────┐
+               │  MySQL            │
+               │  address_         │
+               │  verification DB  │
+               └───────────────────┘
+```
+
+**Environment configuration** (set per container via `.env` or container environment variables):
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `DB_HOST` | MySQL hostname | `localhost` |
+| `DB_USER` | MySQL username | `user` |
+| `DB_PASSWORD` | MySQL password | _(empty)_ |
+| `DB_NAME` | Database name | `address_verification` |
+| `ALLOWED_ORIGIN` | Browser origin allowed by CORS | `http://localhost:5173` |
+
+**Development startup** (without containers):
+1. Start MySQL and seed the database (`international_addresses.sql`, `address_format_config.sql`).
+2. `fastapi dev address.py --port 8000`
+3. `fastapi dev config.py --port 8001`
+4. `npm run dev` from `frontend/`
+
+#### 2.2.13 Concurrency
+FastAPI runs on Uvicorn, an async ASGI server. Each service can be started with multiple worker processes (`--workers N`) to utilize multiple CPU cores, and each worker handles concurrent requests via async I/O.
+
+The stateless REST design is the key enabler here: no session state is stored on the server, so any worker can handle any request without coordination. Scaling to 1,000 concurrent requests is achieved by adding workers or container replicas without any application-level changes.
+
+The one concurrency consideration in the current code is that each DAL method opens and closes its own database connection per call (no connection pooling). Under very high load this could become a bottleneck at the MySQL connection limit. For this project's scale it is acceptable; a production deployment would add a connection pool (e.g., via `mysql-connector-python`'s pooling support or a proxy like ProxySQL).
+
+#### 2.2.14 Behavioral
+All system behavior is user-initiated. There are no background processes, scheduled jobs, push notifications, or server-sent events. Every interaction follows a synchronous request/response cycle: the user acts, the frontend issues an HTTP request, the API responds, and the UI updates.
+
+### 2.3 Design Views
+
+This section contains reference material: the data model, API documentation, and UI wireframes.
 
 ---
 
@@ -396,15 +471,15 @@ VALUES
 ##### 1. Get Country Configuration
 
 ```
-GET /config/{countryName}
+GET /v1/config/{countryCode}
 ```
 
-**Description:** Returns the address format configuration for a specific country. This enables the UI to dynamically render the correct address form.
+**Description:** Returns the address format configuration for a specific country. This enables the UI to dynamically render the correct address form. Served by the Config API on port 8001.
 
 **Example Request:**
 
 ```
-GET /api/v1/config/USA
+GET /v1/config/US
 ```
 
 **Response — 200 OK:**
@@ -488,14 +563,151 @@ GET /api/v1/config/USA
 | Status | Meaning |
 |--------|---------|
 | 404 | Country configuration not found |
-| 400 | Invalid country name |
+| 400 | Invalid country code |
 
 ---
 
-##### 2. Search Addresses
+##### 2. List Countries
 
 ```
-GET /address
+GET /v1/countries
+```
+
+**Description:** Returns all country codes present in the database. Used by the UI to populate the country selector. Served by the Address API on port 8000.
+
+**Example Request:**
+
+```
+GET /v1/countries
+```
+
+**Response — 200 OK:**
+
+```json
+{
+  "countries": ["CA", "IN", "US"]
+}
+```
+
+---
+
+##### 3. List Administrative Areas
+
+```
+GET /v1/countries/{country}/admin_areas
+```
+
+**Description:** Returns all distinct administrative areas (states, provinces, territories) for the given country code.
+
+**Example Request:**
+
+```
+GET /v1/countries/US/admin_areas
+```
+
+**Response — 200 OK:**
+
+```json
+{
+  "admin_areas": ["CA", "WA"]
+}
+```
+
+---
+
+##### 4. List Cities
+
+```
+GET /v1/admin_areas/{admin_area}/cities
+```
+
+**Description:** Returns all distinct cities for the given administrative area.
+
+**Example Request:**
+
+```
+GET /v1/admin_areas/WA/cities
+```
+
+**Response — 200 OK:**
+
+```json
+{
+  "cities": ["Bellevue", "Seattle", "Tacoma"]
+}
+```
+
+---
+
+##### 5. List Street Names
+
+```
+GET /v1/streets?country={country}&admin_area={admin_area}&city={city}
+```
+
+**Description:** Returns all distinct street names for the given country, administrative area, and city. Used to populate the street name dropdown after a city is selected.
+
+**Query Parameters:**
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `country` | string | Yes | ISO 3166-1 alpha-2 country code |
+| `admin_area` | string | Yes | Administrative area name |
+| `city` | string | Yes | City name |
+
+**Example Request:**
+
+```
+GET /v1/streets?country=US&admin_area=WA&city=Seattle
+```
+
+**Response — 200 OK:**
+
+```json
+{
+  "streets": ["12th Ave", "Boren Ave N", "Pike St"]
+}
+```
+
+---
+
+##### 6. List Street Numbers
+
+```
+GET /v1/streets/numbers?country={country}&admin_area={admin_area}&city={city}&street_name={street_name}
+```
+
+**Description:** Returns all distinct street numbers (house/building numbers) for the given street. Used to populate the street number dropdown after a street name is selected.
+
+**Query Parameters:**
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `country` | string | Yes | ISO 3166-1 alpha-2 country code |
+| `admin_area` | string | Yes | Administrative area name |
+| `city` | string | Yes | City name |
+| `street_name` | string | Yes | Street name |
+
+**Example Request:**
+
+```
+GET /v1/streets/numbers?country=US&admin_area=WA&city=Seattle&street_name=12th+Ave
+```
+
+**Response — 200 OK:**
+
+```json
+{
+  "street_numbers": ["1100", "1200", "901"]
+}
+```
+
+---
+
+##### 8. Search Addresses
+
+```
+GET /v1/address
 ```
 
 **Description:** Searches addresses using flexible query parameters. Supports country-specific and cross-country lookup.
@@ -504,17 +716,17 @@ GET /address
 
 **Search by country:**
 ```
-GET /api/v1/address?country=USA
+GET /v1/address?country=US
 ```
 
 **Search by name + country:**
 ```
-GET /api/v1/address?country=USA&name=John
+GET /v1/address?country=US&name=John
 ```
 
 **Cross-country search:**
 ```
-GET /api/v1/address?postalCode=98101
+GET /v1/address?postal_code=98101
 ```
 
 **Query Parameters:**
@@ -574,7 +786,7 @@ next_offset = offset + limit
 
 ---
 
-##### 3. Verify Address
+##### 9. Verify Address
 
 ```
 GET /v1/address/verify
@@ -730,34 +942,36 @@ When searching by address (partial street, city, etc.), names associated with ma
 
 ## 3. Appendixes
 
-[context_diagram]: context_diagram.png
-[dfd_diagram]: dfd_diagram.png
-[seq_search]: MultiCountryCrossSearch.png
-[seq_form]: AddressFormInteractions.png
-[c4_1]: c4_1.png
-[c4_2]: c4_2.png
-[c4_3]: c4_3.png
-[wireframe_1]: wireframe_1.png
-[wireframe_2]: wireframe_2.png
-[wireframe_3]: wireframe_3.png
-[wireframe_4]: wireframe_4.png
-[wireframe_5]: wireframe_5.png
-[wireframe_6]: wireframe_6.png
-[wireframe_7]: wireframe_7.png
-[wireframe_8]: wireframe_8.png
-[wireframe_9]: wireframe_9.png
-[wireframe_10]: wireframe_10.png
-[wireframe_11]: wireframe_11.png
-[wireframe_12]: wireframe_12.png
-[wireframe_13]: wireframe_13.png
-[wireframe_14]: wireframe_14.png
-[wireframe_15]: wireframe_15.png
-[wireframe_16]: wireframe_16.png
-[wireframe_17]: wireframe_17.png
-[wireframe_18]: wireframe_18.png
-[wireframe_19]: wireframe_19.png
-[wireframe_20]: wireframe_20.png
-[wireframe_21]: wireframe_21.png
-[wireframe_22]: wireframe_22.png
-[wireframe_23]: wireframe_23.png
-[wireframe_24]: wireframe_24.png
+[class_diagram]: png/class_diagram.png
+[context_diagram]: png/context_diagram.png
+[dfd_diagram]: png/dfd_diagram.png
+[seq_search]: png/MultiCountryCrossSearch.png
+[seq_form_population]: png/AddressFormPopulation.png
+[seq_form_submission]: png/AddressFormSubmission.png
+[c4_1]: png/c4_1.png
+[c4_2]: png/c4_2.png
+[c4_3]: png/c4_3.png
+[wireframe_1]: png/wireframe_1.png
+[wireframe_2]: png/wireframe_2.png
+[wireframe_3]: png/wireframe_3.png
+[wireframe_4]: png/wireframe_4.png
+[wireframe_5]: png/wireframe_5.png
+[wireframe_6]: png/wireframe_6.png
+[wireframe_7]: png/wireframe_7.png
+[wireframe_8]: png/wireframe_8.png
+[wireframe_9]: png/wireframe_9.png
+[wireframe_10]: png/wireframe_10.png
+[wireframe_11]: png/wireframe_11.png
+[wireframe_12]: png/wireframe_12.png
+[wireframe_13]: png/wireframe_13.png
+[wireframe_14]: png/wireframe_14.png
+[wireframe_15]: png/wireframe_15.png
+[wireframe_16]: png/wireframe_16.png
+[wireframe_17]: png/wireframe_17.png
+[wireframe_18]: png/wireframe_18.png
+[wireframe_19]: png/wireframe_19.png
+[wireframe_20]: png/wireframe_20.png
+[wireframe_21]: png/wireframe_21.png
+[wireframe_22]: png/wireframe_22.png
+[wireframe_23]: png/wireframe_23.png
+[wireframe_24]: png/wireframe_24.png

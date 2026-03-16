@@ -1,0 +1,136 @@
+@startuml
+title Address Form — Part 1: Form Population
+
+actor User
+participant "UI (React Address Form)" as UI
+participant "API Layer (FastAPI)" as API
+participant "Data Access Layer" as Logic
+database "MySQL Database\ninternational_addresses\naddress_field_config" as DB
+
+
+== Load Address Form ==
+
+User -> UI : Open Address Form
+
+UI -> API : GET /v1/countries
+API -> Logic : process request
+Logic -> DB : SELECT DISTINCT country_code\nFROM international_addresses
+DB --> Logic : country list
+Logic --> API : countries
+API --> UI : return countries
+
+UI -> User : Display Country dropdown
+
+
+== Country Field Interaction ==
+
+User -> UI : Select Country (US / CA / IN)
+
+UI -> UI : Reset all downstream fields\nand option lists (cascade reset)
+
+UI -> API : GET /v1/config/{country}
+API -> Logic : retrieve form configuration
+Logic -> DB : SELECT * FROM address_field_config\nWHERE country_code = ?
+DB --> Logic : field configuration
+Logic --> API : form metadata
+API --> UI : configuration
+
+UI -> API : GET /v1/countries/{country}/admin_areas
+API -> Logic : fetch admin areas for country
+Logic -> DB : SELECT DISTINCT administrative_area\nFROM international_addresses\nWHERE country_code = ?
+DB --> Logic : state/province list
+Logic --> API : admin areas
+API --> UI : return list
+
+UI -> User : Render dynamic form fields\nPopulate State/Province dropdown
+
+
+== State / Province Field Interaction ==
+
+User -> UI : Select State / Province
+
+UI -> UI : Reset city, street, postal fields\nand their option lists
+
+UI -> API : GET /v1/admin_areas/{admin_area}/cities
+API -> Logic : validate admin area
+Logic -> DB : SELECT DISTINCT city\nFROM international_addresses\nWHERE administrative_area = ?
+DB --> Logic : city list
+Logic --> API : cities
+API --> UI : return cities
+
+UI -> User : Populate City dropdown
+
+
+== City Field Interaction ==
+
+User -> UI : Select City
+
+UI -> UI : Reset street name, street number,\npostal code fields and option lists
+
+UI -> API : GET /v1/streets\n?country=CA&admin_area=ON&city=Toronto
+API -> Logic : Build street name query
+Logic -> DB : SELECT DISTINCT street_name\nFROM international_addresses\nWHERE country_code = ?\nAND administrative_area = ?\nAND city = ?\nORDER BY street_name
+DB --> Logic : street name list
+Logic --> API : street names
+API --> UI : dropdown values
+
+UI -> User : Populate Street Name dropdown
+
+
+== Street Name Interaction ==
+
+User -> UI : Select Street Name (Queen St W)
+
+UI -> UI : Reset street number and postal code
+
+UI -> API : GET /v1/streets/numbers\n?country=CA&admin_area=ON\n&city=Toronto&street_name=Queen St W
+
+API -> Logic : Fetch street numbers for street
+
+Logic -> DB : SELECT DISTINCT street_number\nFROM international_addresses\nWHERE country_code = ?\nAND administrative_area = ?\nAND city = ?\nAND street_name = ?\nORDER BY street_number
+
+note right of DB
+  Result set is bounded to one street —
+  typically dozens to low hundreds of
+  house numbers; safe to load all into
+  a dropdown without pagination.
+end note
+
+DB --> Logic : street number list
+Logic --> API : street number options
+API --> UI : dropdown values
+
+UI -> User : Show Street Number dropdown
+
+
+== Street Number Interaction — Postal Code Auto-Population ==
+
+User -> UI : Select Street Number (350)
+
+UI -> UI : Reset postal code field
+
+UI -> API : GET /v1/address/verify\n?country=CA&admin_area=ON&city=Toronto\n&street_name=Queen St W&street_number=350\n(no postal_code)
+
+API -> Logic : Verify without postal code
+
+Logic -> DB : SELECT *\nFROM international_addresses\nWHERE country_code = ?\nAND administrative_area = ?\nAND city = ?\nAND street_name = ?\nAND street_number = ?
+
+DB --> Logic : matching records
+
+alt exactly one match
+    Logic --> API : { status: "verified", address: { postal_code: "M5V 3A4", ... } }
+    API --> UI : verified response
+    UI -> UI : Auto-populate postal code field
+    UI -> User : Postal code filled in automatically
+else multiple matches, all same postal code
+    Logic --> API : { status: "unverified", count: N, postal_code: "M5V 3A4" }
+    API --> UI : unverified with shared postal_code
+    UI -> UI : Auto-populate postal code field
+    UI -> User : Postal code filled in automatically
+else multiple matches, different postal codes
+    Logic --> API : { status: "unverified", count: N }
+    API --> UI : unverified, no postal_code
+    UI -> User : Postal code field left empty\nUser must enter manually
+end
+
+@enduml

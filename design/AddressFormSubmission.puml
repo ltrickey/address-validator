@@ -1,0 +1,70 @@
+@startuml
+title Address Form — Part 2: Validation and Submission
+
+actor User
+participant "UI (React Address Form)" as UI
+participant "API Layer (FastAPI)" as API
+participant "Data Access Layer" as Logic
+database "MySQL Database\ninternational_addresses\naddress_field_config" as DB
+
+
+== Unit / Apt / Flat Interaction ==
+
+User -> UI : Enter Unit / Apt / Flat (optional)
+UI -> UI : Store optional value
+
+
+== Postal Code Validation ==
+
+UI -> UI : Validate format against\ncountry-specific regex pattern
+
+note right
+USA ZIP → 98101 or 98101-1234
+Canada → A1A 1A1
+India → 6 digit PIN
+end note
+
+
+== Submit for Verification ==
+
+User -> UI : Click Submit
+
+UI -> API : GET /v1/address/verify\n?country=CA&admin_area=ON&city=Toronto\n&street_number=350&street_name=Queen St W\n&postal_code=M5V 3A4
+
+API -> Logic : Format and forward query
+
+Logic -> DB : SELECT *\nFROM international_addresses\nWHERE country_code = ?\nAND administrative_area = ?\nAND city = ?\nAND street_number = ?\nAND street_name = ?\nAND postal_code = ?
+
+DB --> Logic : matching records
+
+alt exactly one match found
+    Logic -> DB : SELECT * FROM address_field_config\nWHERE country_code = ?
+    DB --> Logic : country format config
+    Logic -> Logic : Apply format template to matched record\n(field order, separators, labels)
+
+    note right of Logic
+      Example formatted output by country:
+
+      US:  350 Queen St W
+           Toronto, WA 98101
+           United States
+
+      CA:  350 Queen St W
+           Toronto ON  M5V 3A4
+           Canada
+
+      IN:  350 Queen St W
+           Toronto, Maharashtra
+           India - 400001
+    end note
+
+    Logic --> API : verified record + formatted_address string
+    API --> UI : { status: "verified",\naddress: { ... },\nformatted_address: "..." }
+    UI -> User : Display confirmed address\nin country-specific format
+else zero or multiple matches
+    Logic --> API : unverified\n(0 or multiple records)
+    API --> UI : { status: "unverified",\ncount: N }
+    UI -> User : Show error / prompt\nuser to correct address
+end
+
+@enduml

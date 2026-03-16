@@ -1,0 +1,88 @@
+@startuml class_diagram
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam linetype ortho
+title Address Verification System — API and Data Access Layer
+
+package "Config API  (port 8001)" {
+  class ConfigAPI {
+    +health_check() : dict
+    +get_config(countryCode: str) : dict
+  }
+}
+
+package "Address API  (port 8000)" {
+  class AddressAPI {
+    +get_countries() : dict
+    +get_admin_areas(country: str) : dict
+    +get_cities(admin_area: str) : dict
+    +get_streets(country, admin_area, city) : dict
+    +get_street_numbers(country, admin_area, city, street_name) : dict
+    +get_address(name, address, countries, country,\n  admin_area, city, postal_code, limit, offset) : dict
+    +verify_address(country, admin_area, city,\n  street_name, street_number, postal_code) : dict
+    --
+    -_build_formatted_address(address, config) : str
+  }
+}
+
+package "Data Access Layer  (api/dal/)" {
+  class ConfigDAL {
+    +get_config(country_code: str) : List[Dict]
+  }
+
+  class AddressDAL {
+    +get_countries() : List[str]
+    +get_admin_areas(country_code: str) : List[str]
+    +get_cities(admin_area: str) : List[str]
+    +get_street_names(country_code, admin_area, city) : List[str]
+    +get_street_numbers(country_code, admin_area, city, street_name) : List[str]
+    +search(name, address_text, country_ids, country_code,\n  admin_area, city, postal_code, limit, offset) : Dict
+    +verify(country_code, administrative_area, city,\n  street_name, street_number, postal_code) : List[Dict]
+  }
+
+  class db {
+    +get_connection() : MySQLConnection
+  }
+}
+
+database "MySQL  (address_verification)" {
+  class international_addresses << (T,#ADD1B2) table >> {
+    address_id : INT PK
+    name : VARCHAR(100)
+    street_number : VARCHAR(20)
+    street_name : VARCHAR(255)
+    address_line2 : VARCHAR(255)
+    address_line3 : VARCHAR(255)
+    city : VARCHAR(100)
+    administrative_area : VARCHAR(100)
+    postal_code : VARCHAR(20)
+    country_code : CHAR(2)
+    created_at : TIMESTAMP
+  }
+
+  class address_field_config << (T,#ADD1B2) table >> {
+    config_id : INT PK
+    country_code : CHAR(2)
+    generic_field_name : VARCHAR(50)
+    display_label : VARCHAR(100)
+    display_order : INT
+    is_required : BOOLEAN
+    input_type : VARCHAR(20)
+    placeholder : VARCHAR(255)
+    validation_pattern : VARCHAR(500)
+    validation_message : VARCHAR(255)
+    max_length : INT
+  }
+}
+
+ConfigAPI  --> ConfigDAL  : uses
+AddressAPI --> AddressDAL : uses
+AddressAPI "uses (address formatting)" --> ConfigDAL
+
+ConfigDAL  --> db : get_connection()
+AddressDAL --> db : get_connection()
+
+db --> international_addresses  : queries
+db --> address_field_config     : queries
+
+@enduml
