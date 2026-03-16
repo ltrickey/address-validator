@@ -282,30 +282,6 @@ The two API services are deployed as separate Docker containers. This reflects t
 
 Each container carries its own copy of the DAL code and connects directly to the shared MySQL database. `AddressAPI` uses both `AddressDAL` and `ConfigDAL` (the latter to format verified addresses); `ConfigAPI` uses only `ConfigDAL`. Duplicating `ConfigDAL` across containers is intentional — it avoids inter-service HTTP calls and keeps each container self-contained.
 
-```
-┌─────────────────────────────────────────────────┐
-│  Browser (React frontend)                        │
-│  Calls :8000 for address ops                     │
-│  Calls :8001 for config/form rendering           │
-└───────────────┬─────────────────┬───────────────┘
-                │                 │
-     ┌──────────▼──────┐ ┌────────▼──────────┐
-     │  Address API    │ │   Config API      │
-     │  Container      │ │   Container       │
-     │  :8000          │ │   :8001           │
-     │  AddressDAL     │ │   ConfigDAL       │
-     │  ConfigDAL      │ │                   │
-     └──────────┬──────┘ └────────┬──────────┘
-                │                 │
-                └────────┬────────┘
-                         │
-               ┌─────────▼─────────┐
-               │  MySQL            │
-               │  address_         │
-               │  verification DB  │
-               └───────────────────┘
-```
-
 ![][c4_deployment]
 
 **Environment configuration** (set per container via `.env` or container environment variables):
