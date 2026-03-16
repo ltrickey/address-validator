@@ -204,11 +204,11 @@ export default function MultiCountrySearch() {
           <div className="results-detail">
             <h3>Selected Address</h3>
             {formattedAddress ? (
-              <pre>{[selected.name, formattedAddress].filter(Boolean).join("\n")}</pre>
+              <pre>{[activeInput === "name" ? selected.name : null, formattedAddress].filter(Boolean).join("\n")}</pre>
             ) : (
               <pre>
                 {[
-                  selected.name,
+                  activeInput === "name" ? selected.name : null,
                   [selected.street_number, selected.street_name].filter(Boolean).join(" "),
                   [selected.city, selected.administrative_area, selected.postal_code].filter(Boolean).join(", "),
                   selected.country_code,
@@ -223,10 +223,10 @@ export default function MultiCountrySearch() {
         <>
           <p className="hint">Showing {results.length} of {total} results</p>
           <ul className="suggestions">
-            {results.map((record) => (
+            {results.map((record, index) => (
               <li
-                key={record.address_id}
-                className={`suggestion-item${selected?.address_id === record.address_id ? " selected" : ""}`}
+                key={`${record.country_code}-${record.administrative_area}-${record.city}-${record.street_name}-${record.street_number}-${index}`}
+                className={`suggestion-item${selected === record ? " selected" : ""}`}
                 onClick={() => onSelectResult(record)}
               >
                 {renderSuggestionLabel(record)}
