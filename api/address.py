@@ -1,8 +1,9 @@
 import os
 from dotenv import load_dotenv
-from fastapi import FastAPI, Query, HTTPException
+from fastapi import FastAPI, Query, HTTPException, Path
 from fastapi.middleware.cors import CORSMiddleware
-from typing import Optional
+from pydantic import BaseModel, Field
+from typing import Optional, List
 from dal.address_dal import AddressDAL
 from dal.config_dal import ConfigDAL
 
@@ -10,6 +11,60 @@ load_dotenv()
 
 address_dal = AddressDAL()
 config_dal = ConfigDAL()
+
+
+# ---------------------------------------------------------------------------
+# Response models — define the shape of every endpoint's 200 response so
+# FastAPI can include a real schema in the generated OpenAPI spec.
+# ---------------------------------------------------------------------------
+
+class AddressRecord(BaseModel):
+    name: Optional[str] = Field(None, description="Name associated with the address (person, business, etc.).", example="Jane Doe")
+    street_number: Optional[str] = Field(None, description="Street number, including any unit suffix.", example="123")
+    street_name: Optional[str] = Field(None, description="Street name.", example="Pike St")
+    city: Optional[str] = Field(None, description="City name.", example="Seattle")
+    administrative_area: Optional[str] = Field(None, description="State, province, or administrative area name.", example="Washington")
+    country_code: Optional[str] = Field(None, description="ISO 2-letter country code.", example="US")
+    postal_code: Optional[str] = Field(None, description="ZIP / postal code / PIN.", example="98101")
+
+
+class CountriesResponse(BaseModel):
+    countries: List[str] = Field(..., description="Sorted list of ISO 2-letter country codes available in the database.", example=["CA", "IN", "US"])
+
+
+class AdminAreasResponse(BaseModel):
+    admin_areas: List[str] = Field(..., description="Sorted list of administrative area names for the given country.", example=["California", "Texas", "Washington"])
+
+
+class CitiesResponse(BaseModel):
+    cities: List[str] = Field(..., description="Sorted list of city names within the given administrative area.", example=["Bellevue", "Seattle", "Tacoma"])
+
+
+class StreetsResponse(BaseModel):
+    streets: List[str] = Field(..., description="Sorted list of distinct street names in the specified city.", example=["1st Ave", "Broadway", "Pike St"])
+
+
+class StreetNumbersResponse(BaseModel):
+    street_numbers: List[str] = Field(..., description="Sorted list of distinct street numbers on the specified street.", example=["100", "101", "102", "103"])
+
+
+class PaginatedAddressResponse(BaseModel):
+    data: List[AddressRecord] = Field(..., description="Address records for this page.")
+    total: int = Field(..., description="Total number of matching records across all pages.", example=42)
+    limit: int = Field(..., description="Maximum number of records returned per page.", example=25)
+    offset: int = Field(..., description="Number of records skipped before this page.", example=0)
+
+
+class VerifyResponse(BaseModel):
+    status: str = Field(..., description="`verified` — address was uniquely matched; `unverified` — zero or multiple records matched.", example="verified")
+    count: Optional[int] = Field(None, description="Number of matching records found. Present only when `status` is `unverified`.", example=0)
+    address: Optional[AddressRecord] = Field(None, description="The matched address record. Present only when `status` is `verified`.")
+    formatted_address: Optional[str] = Field(None, description="Address rendered in the country-specific multi-line format. Present only when `status` is `verified`.", example="123 Pike St\nSeattle, WA 98101\nUS")
+    postal_code: Optional[str] = Field(None, description="Auto-resolved postal code. Present when `postal_code` was omitted from the request and all matching records share a single postal code.", example="98101")
+
+
+class ErrorResponse(BaseModel):
+    detail: str = Field(..., description="Human-readable description of the error.", example="At least one search parameter is required.")
 
 
 def _build_formatted_address(address: dict, config: list) -> str:
@@ -85,32 +140,48 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-@app.get("/v1/countries")
+@app.get("/v1/countries", response_model=CountriesResponse)
 def get_countries():
     """
     Get all distinct country codes present in the database.
     """
     return {"countries": address_dal.get_countries()}
 
-@app.get("/v1/countries/{country}/admin_areas")
-def get_admin_areas(country: str):
+@app.get(
+    "/v1/countries/{country}/admin_areas",
+    response_model=AdminAreasResponse,
+    responses={404: {"model": ErrorResponse, "description": "No administrative areas found for the given country code."}},
+)
+def get_admin_areas(
+    country: str = Path(..., description="ISO 2-letter country code (e.g. `US`, `CA`, `IN`).", example="US"),
+):
     """
     Get all distinct administrative areas (states, provinces, etc.) for a country.
     """
     return {"admin_areas": address_dal.get_admin_areas(country)}
 
-@app.get("/v1/admin_areas/{admin_area}/cities")
-def get_cities(admin_area: str):
+@app.get(
+    "/v1/admin_areas/{admin_area}/cities",
+    response_model=CitiesResponse,
+    responses={404: {"model": ErrorResponse, "description": "No cities found for the given administrative area."}},
+)
+def get_cities(
+    admin_area: str = Path(..., description="Administrative area name as returned by `GET /v1/countries/{country}/admin_areas`.", example="Washington"),
+):
     """
     Get all distinct cities for an administrative area.
     """
     return {"cities": address_dal.get_cities(admin_area)}
 
-@app.get("/v1/streets")
+@app.get(
+    "/v1/streets",
+    response_model=StreetsResponse,
+    responses={404: {"model": ErrorResponse, "description": "No streets found for the given location."}},
+)
 def get_streets(
-    country: str = Query(..., description="ISO 2-letter country code"),
-    admin_area: str = Query(..., description="Administrative area name"),
-    city: str = Query(..., description="City name"),
+    country: str = Query(..., description="ISO 2-letter country code (e.g. `US`, `CA`, `IN`).", example="US"),
+    admin_area: str = Query(..., description="Administrative area name as returned by `GET /v1/countries/{country}/admin_areas`.", example="Washington"),
+    city: str = Query(..., description="City name as returned by `GET /v1/admin_areas/{admin_area}/cities`.", example="Seattle"),
 ):
     """
     Get all distinct street names for a given country, administrative area, and city.
@@ -118,12 +189,16 @@ def get_streets(
     """
     return {"streets": address_dal.get_street_names(country, admin_area, city)}
 
-@app.get("/v1/streets/numbers")
+@app.get(
+    "/v1/streets/numbers",
+    response_model=StreetNumbersResponse,
+    responses={404: {"model": ErrorResponse, "description": "No street numbers found for the given street."}},
+)
 def get_street_numbers(
-    country: str = Query(..., description="ISO 2-letter country code"),
-    admin_area: str = Query(..., description="Administrative area name"),
-    city: str = Query(..., description="City name"),
-    street_name: str = Query(..., description="Street name"),
+    country: str = Query(..., description="ISO 2-letter country code (e.g. `US`, `CA`, `IN`).", example="US"),
+    admin_area: str = Query(..., description="Administrative area name as returned by `GET /v1/countries/{country}/admin_areas`.", example="Washington"),
+    city: str = Query(..., description="City name as returned by `GET /v1/admin_areas/{admin_area}/cities`.", example="Seattle"),
+    street_name: str = Query(..., description="Street name as returned by `GET /v1/streets`.", example="Pike St"),
 ):
     """
     Get all distinct street numbers for a given street.
@@ -132,17 +207,21 @@ def get_street_numbers(
     return {"street_numbers": address_dal.get_street_numbers(country, admin_area, city, street_name)}
 
 
-@app.get("/v1/address")
+@app.get(
+    "/v1/address",
+    response_model=PaginatedAddressResponse,
+    responses={400: {"model": ErrorResponse, "description": "No search parameters were provided."}},
+)
 def get_address(
-    name: Optional[str] = Query(default=None, description="Partial name — prefix matched against the name column (e.g. 'Ja' matches 'James', 'Jane')"),
-    address: Optional[str] = Query(default=None, description="Partial address text — FULLTEXT matched across street, city, and administrative area"),
-    countries: Optional[str] = Query(default=None, description="Comma-separated ISO country codes to restrict free-text results (e.g. US,CA)"),
-    country: Optional[str] = Query(default=None, description="Exact ISO country code filter — used for dropdown population"),
-    admin_area: Optional[str] = Query(default=None, description="Exact administrative area name filter — used for dropdown population"),
-    city: Optional[str] = Query(default=None, description="Exact city name filter — used for dropdown population"),
-    postal_code: Optional[str] = Query(default=None, description="Exact postal code filter"),
-    limit: int = Query(default=25, ge=1, le=100, description="Number of results to return (max 100)"),
-    offset: int = Query(default=0, ge=0, description="Number of results to skip"),
+    name: Optional[str] = Query(default=None, description="Partial name — prefix matched against the name column (e.g. `Ja` matches 'James', 'Jane').", example="Jane"),
+    address: Optional[str] = Query(default=None, description="Partial address text — FULLTEXT matched across street, city, and administrative area.", example="123 Main"),
+    countries: Optional[str] = Query(default=None, description="Comma-separated ISO 2-letter country codes to restrict free-text search results (e.g. `US,CA`).", example="US,CA"),
+    country: Optional[str] = Query(default=None, description="Exact ISO 2-letter country code filter — used for dropdown population.", example="US"),
+    admin_area: Optional[str] = Query(default=None, description="Exact administrative area name filter — used for dropdown population.", example="Washington"),
+    city: Optional[str] = Query(default=None, description="Exact city name filter — used for dropdown population.", example="Seattle"),
+    postal_code: Optional[str] = Query(default=None, description="Exact postal code filter (ZIP, PIN, or equivalent).", example="98101"),
+    limit: int = Query(default=25, ge=1, le=100, description="Maximum number of results to return. Must be between 1 and 100.", example=25),
+    offset: int = Query(default=0, ge=0, description="Number of results to skip before returning. Used for pagination.", example=0),
 ):
     """
     Search for addresses. Supports two modes, combinable in a single request:
@@ -182,14 +261,14 @@ def get_address(
     }
 
 
-@app.get("/v1/address/verify")
+@app.get("/v1/address/verify", response_model=VerifyResponse, response_model_exclude_none=True)
 def verify_address(
-    country: str = Query(..., description="ISO 2-letter country code (e.g. US, CA, IN)"),
-    admin_area: str = Query(..., description="State, province, or administrative area name"),
-    city: str = Query(..., description="City name"),
-    street_name: str = Query(..., description="Street name"),
-    street_number: str = Query(..., description="Street number"),
-    postal_code: Optional[str] = Query(default=None, description="ZIP / postal code / PIN — omit to auto-resolve"),
+    country: str = Query(..., description="ISO 2-letter country code (e.g. `US`, `CA`, `IN`).", example="US"),
+    admin_area: str = Query(..., description="State, province, or administrative area name.", example="Washington"),
+    city: str = Query(..., description="City name.", example="Seattle"),
+    street_name: str = Query(..., description="Street name.", example="Pike St"),
+    street_number: str = Query(..., description="Street number, including any unit suffix (e.g. `123`, `42B`).", example="123"),
+    postal_code: Optional[str] = Query(default=None, description="ZIP / postal code / PIN. Omit to enable auto-resolution: if all matching records share a single postal code it will be returned in the response.", example="98101"),
 ):
     """
     Verify that a complete address exists in the database.
