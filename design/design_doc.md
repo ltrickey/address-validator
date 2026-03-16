@@ -84,7 +84,7 @@ The initial supported countries are the United States, Canada, and India, with t
 | IEEE 1016-2009 | Standard for Software Design Descriptions |
 
 ### 1.5 Document Overview
-Section 2 contains the body of the design. It identifies stakeholder concerns (2.1), describes the selected architectural viewpoints — each with its supporting diagrams embedded inline (2.2), and provides reference material including the data model, API documentation, and UI wireframes (2.3). Section 3 contains appendices.
+Section 2 contains the body of the design. It identifies stakeholder concerns (2.1), describes the selected architectural viewpoints — each with its supporting diagrams embedded inline (2.2), and provides reference material including the data model, API documentation, and UI screenshots (2.3). Section 3 contains appendices.
 
 ### 1.6 Requirements Clarifications
 The following clarifications were provided by the course instructor in response to team questions during the project. These directly shaped design decisions documented in this SDD.
@@ -129,7 +129,7 @@ External APIs (e.g., geocoding services) may be used as a **source of seed data*
 
 ### 2.2 Selected Viewpoints
 
-The following viewpoints were selected to address the concerns identified in section 2.1. Each is described below and supported by concrete views in section 2.3.
+The following viewpoints were selected to address the concerns identified in section 2.1. Each is described below with supporting diagrams embedded inline. Section 2.3 contains reference material (data model, API documentation, wireframes).
 
 #### 2.2.1 Context
 
@@ -224,7 +224,7 @@ Offset/limit pagination was chosen over cursor-based (keyset) pagination for the
 
 **Why offset/limit is the right fit here:**
 - Address data is relatively static (infrequent writes), which eliminates the primary weakness of offset pagination — results shifting between pages mid-session.
-- The system requires the UI to display page numbers and support jumping to arbitrary pages, which cursor-based pagination cannot support.
+- The search UI uses a "Load more" pattern (appending the next page to results), which maps directly to incrementing `offset`. Cursor-based pagination offers no advantage for this access pattern.
 - The implementation complexity of cursor-based pagination is not justified given the data characteristics.
 
 **Caching at the DAL (not implemented, but for future):** Because address data changes infrequently, the Data Access Layer (DAL) is the appropriate place to cache paginated results. The full set of filter parameters plus `limit` and `offset` could form the cache key. The `total` count (which requires a separate `COUNT(*)` query) is especially valuable to cache since it almost never changes. The API layer does not cache — it passes `limit` and `offset` directly to the DAL without transformation.
@@ -243,13 +243,13 @@ The system exposes two RESTful HTTP interfaces, one per FastAPI service. All end
 - **Two base URLs:** The Config API (port 8001) and Address API (port 8000) are deployed as separate processes. The frontend `api.js` module is configured with both base URLs and routes requests to the appropriate service.
 - **CORS:** Each service is configured to accept browser requests only from the frontend's origin (default: `http://localhost:5173`). This is set via the `ALLOWED_ORIGIN` environment variable.
 
-Full endpoint specifications are in the API Documentation section of 2.3.
+A summary of all endpoints is in section 2.3. Full interactive documentation — with parameters, examples, and response schemas — is available at `/docs` on each server when running.
 
 #### 2.2.7 Structure
 The system is structured as four layers with strict downward dependencies: the React frontend calls the two FastAPI services, which delegate all database access to the DAL, which issues SQL against MySQL. No layer skips a level. The C4 diagrams in section 2.2.2 visualize this at the system, container, and component levels.
 
 #### 2.2.8 Interaction
-All user interactions follow a synchronous request/response pattern: the user acts, the frontend makes one or more HTTP calls, the API queries the database, and the result is rendered. There are two primary interaction flows, each documented as a sequence diagram in section 2.3:
+All user interactions follow a synchronous request/response pattern: the user acts, the frontend makes one or more HTTP calls, the API queries the database, and the result is rendered. There are two primary interaction flows, each documented as a sequence diagram below:
 
 1. **Address Entry Form** — The user selects a country, which triggers a config fetch and cascading dropdown population (admin area → city → street → street number → postal code auto-resolution). Each step makes one API call; no step proceeds until the previous resolves.
 2. **Multi-Country Search** — The user types a name or address query. The frontend waits 300ms after the user stops typing before issuing a search, to avoid sending a separate request for every keystroke. Results are paginated; selecting a result calls the verify endpoint to retrieve the formatted address.
@@ -306,6 +306,8 @@ Each container carries its own copy of the DAL code and connects directly to the
                └───────────────────┘
 ```
 
+![][c4_deployment]
+
 **Environment configuration** (set per container via `.env` or container environment variables):
 
 | Variable | Description | Default |
@@ -334,7 +336,7 @@ All system behavior is user-initiated. There are no background processes, schedu
 
 ### 2.3 Design Views
 
-This section contains reference material: the data model, API documentation, and UI wireframes.
+This section contains reference material: the data model, API documentation, and UI screenshots.
 
 ---
 
@@ -383,15 +385,15 @@ CREATE FULLTEXT INDEX idx_ft
     ON international_addresses (name, street_number, street_name, address_line2, address_line3, city, administrative_area);
 ```
 
-##### address_config
+##### address_field_config
 
-The `address_config` schema maps generic fields in `international_addresses` to country-specific form rendering: labels, ordering, input types, validation, and dropdown options.
+The `address_field_config` table maps generic fields in `international_addresses` to country-specific form rendering: labels, ordering, input types, and validation patterns.
 
 **Client workflow:**
-1. User selects a country from our supported countries to render a form
-2. SQL query: `SELECT * FROM address_field_config WHERE country_code = ? ORDER BY display_order`
-3. For fields with `input_type = 'select'`: `SELECT * FROM valid_administrative_areas WHERE country_code = ? AND generic_field_name = ? ORDER BY display_order`
-4. Client-side: Render form, applying `validation_pattern` as a regex on the client
+1. User selects a country to render a form
+2. `GET /v1/config/{countryCode}` → `SELECT * FROM address_field_config WHERE country_code = ? ORDER BY display_order`
+3. For fields with `input_type = 'select'` (e.g. administrative_area): `GET /v1/countries/{country}/admin_areas` → `SELECT DISTINCT administrative_area FROM international_addresses WHERE country_code = ?`
+4. Client-side: Render form fields in `display_order`, applying `validation_pattern` as a regex
 
 ###### Table: address_field_config
 
@@ -415,448 +417,39 @@ CREATE TABLE address_field_config (
 );
 ```
 
-
-###### Seed Data: United States (US)
-
-```sql
-INSERT INTO address_field_config
-    (country_code, generic_field_name, display_label, display_order, is_required, input_type, placeholder, validation_pattern, validation_message, max_length)
-VALUES
-    ('US', 'street_number',      'Street Number',     1, FALSE, 'text',   '123',         NULL,                 NULL,                                          20),
-    ('US', 'street_name',        'Street Name',       2, TRUE,  'text',   'Main St',     NULL,                 NULL,                                          255),
-    ('US', 'address_line2',      'Apt / Suite / Unit',3, FALSE, 'text',   'Apt 4B',      NULL,                 NULL,                                          255),
-    ('US', 'city',               'City',              3, TRUE,  'text',   'Seattle',     NULL,                 NULL,                                          100),
-    ('US', 'administrative_area','State',             4, TRUE,  'select', NULL,          NULL,                 'Please select a state',                       NULL),
-    ('US', 'postal_code',        'ZIP Code',          5, TRUE,  'text',   '98101',       '^\\d{5}(-\\d{4})?$','Enter a valid ZIP (e.g. 98101 or 98101-1234)', 10);
-
-
-
-###### Seed Data: Canada (CA)
-
-```sql
-INSERT INTO address_field_config
-    (country_code, generic_field_name, display_label, display_order, is_required, input_type, placeholder, validation_pattern, validation_message, max_length)
-VALUES
-    ('CA', 'street_number',      'Street Number',        1, FALSE, 'text',   '123',           NULL,                                       NULL,                                             20),
-    ('CA', 'street_name',        'Street Name',          2, TRUE,  'text',   'Maple Ave',     NULL,                                       NULL,                                             255),
-    ('CA', 'address_line2',      'Apt / Suite / Unit',   3, FALSE, 'text',   'Unit 5',        NULL,                                       NULL,                                             255),
-    ('CA', 'city',               'City',                 3, TRUE,  'text',   'Toronto',       NULL,                                       NULL,                                             100),
-    ('CA', 'administrative_area','Province / Territory', 4, TRUE,  'select', NULL,            NULL,                                       'Please select a province or territory',          NULL),
-    ('CA', 'postal_code',        'Postal Code',          5, TRUE,  'text',   'K1A 0B1',       '^[A-Za-z]\\d[A-Za-z]\\s?\\d[A-Za-z]\\d$','Enter a valid postal code (e.g. K1A 0B1)',       7);
-
-
-
-
-###### Seed Data: India (IN)
-
-```sql
-INSERT INTO address_field_config
-    (country_code, generic_field_name, display_label, display_order, is_required, input_type, placeholder, validation_pattern, validation_message, max_length)
-VALUES
-    ('IN', 'street_number',      'House / Bldg No', 1, FALSE, 'text',   '44',                          NULL,        NULL,                                              20),
-    ('IN', 'street_name',        'Street Name',     2, TRUE,  'text',   'Marine Drive',                NULL,        NULL,                                              255),
-    ('IN', 'address_line2',      'Locality / Area', 3, FALSE, 'text',   'Near City Mall, Sector 5',    NULL,        NULL,                                              255),
-    ('IN', 'address_line3',      'Colony / District',4,FALSE, 'text',   'MIDC Colony',                 NULL,        NULL,                                              255),
-    ('IN', 'city',               'City / Town',     3, TRUE,  'text',   'Mumbai',                      NULL,        NULL,                                              100),
-    ('IN', 'administrative_area','State',           4, TRUE,  'select', NULL,                          NULL,        'Please select a state or union territory',        NULL),
-    ('IN', 'postal_code',        'PIN Code',        5, TRUE,  'text',   '400001',                      '^\\d{6}$',  'Enter a valid 6-digit PIN code',                  6);
-
-
-```
-
 ---
 
 #### API Documentation
 
-##### 1. Get Country Configuration
+Full interactive documentation is auto-generated by FastAPI and available at:
+- **Address API:** `http://localhost:8000/docs`
+- **Config API:** `http://localhost:8001/docs`
 
-```
-GET /v1/config/{countryCode}
-```
+The tables below summarize the available endpoints. Parameter details, request examples, and response schemas are in the live docs.
 
-**Description:** Returns the address format configuration for a specific country. This enables the UI to dynamically render the correct address form. Served by the Config API on port 8001.
+##### Address API (port 8000)
 
-**Example Request:**
+| Endpoint | Description |
+|----------|-------------|
+| `GET /v1/countries` | List all country codes present in the database |
+| `GET /v1/countries/{country}/admin_areas` | List administrative areas (states/provinces) for a country |
+| `GET /v1/admin_areas/{admin_area}/cities` | List cities for an administrative area |
+| `GET /v1/streets` | List street names for a given country, admin area, and city |
+| `GET /v1/streets/numbers` | List street numbers for a given street |
+| `GET /v1/address` | Search addresses by name (prefix), address text (fulltext), and/or exact field filters — paginated |
+| `GET /v1/address/verify` | Verify a complete address exists; returns formatted address and optional postal code auto-resolution |
 
-```
-GET /v1/config/US
-```
+##### Config API (port 8001)
 
-**Response — 200 OK:**
-
-```json
-{
-  "country": "USA",
-  "fields": [
-    {
-      "generic_field_name": "street_number",
-      "display_label": "Street Number",
-      "display_order": 1,
-      "is_required": false,
-      "input_type": "text",
-      "placeholder": "123",
-      "validation_pattern": null,
-      "validation_message": null,
-      "max_length": 20
-    },
-    {
-      "generic_field_name": "street_name",
-      "display_label": "Street Name",
-      "display_order": 2,
-      "is_required": true,
-      "input_type": "text",
-      "placeholder": "Main St",
-      "validation_pattern": null,
-      "validation_message": null,
-      "max_length": 255
-    },
-    {
-      "generic_field_name": "address_line2",
-      "display_label": "Apt / Suite / Unit",
-      "display_order": 3,
-      "is_required": false,
-      "input_type": "text",
-      "placeholder": "Apt 4B",
-      "validation_pattern": null,
-      "validation_message": null,
-      "max_length": 255
-    },
-    {
-      "generic_field_name": "city",
-      "display_label": "City",
-      "display_order": 3,
-      "is_required": true,
-      "input_type": "text",
-      "placeholder": "Seattle",
-      "validation_pattern": null,
-      "validation_message": null,
-      "max_length": 100
-    },
-    {
-      "generic_field_name": "administrative_area",
-      "display_label": "State",
-      "display_order": 4,
-      "is_required": true,
-      "input_type": "select",
-      "placeholder": null,
-      "validation_pattern": null,
-      "validation_message": "Please select a state",
-      "max_length": null
-    },
-    {
-      "generic_field_name": "postal_code",
-      "display_label": "ZIP Code",
-      "display_order": 5,
-      "is_required": true,
-      "input_type": "text",
-      "placeholder": "98101",
-      "validation_pattern": "^\\d{5}(-\\d{4})?$",
-      "validation_message": "Enter a valid ZIP (e.g. 98101 or 98101-1234)",
-      "max_length": 10
-    }
-  ]
-}
-```
-
-**Error Responses:**
-
-| Status | Meaning |
-|--------|---------|
-| 404 | Country configuration not found |
-| 400 | Invalid country code |
-
+| Endpoint | Description |
+|----------|-------------|
+| `GET /v1/config/{countryCode}` | Return field configuration for a country (labels, input types, validation patterns, display order) |
+| `GET /health-check` | Health check |
 ---
 
-##### 2. List Countries
+#### UI Screenshots
 
-```
-GET /v1/countries
-```
-
-**Description:** Returns all country codes present in the database. Used by the UI to populate the country selector. Served by the Address API on port 8000.
-
-**Example Request:**
-
-```
-GET /v1/countries
-```
-
-**Response — 200 OK:**
-
-```json
-{
-  "countries": ["CA", "IN", "US"]
-}
-```
-
----
-
-##### 3. List Administrative Areas
-
-```
-GET /v1/countries/{country}/admin_areas
-```
-
-**Description:** Returns all distinct administrative areas (states, provinces, territories) for the given country code.
-
-**Example Request:**
-
-```
-GET /v1/countries/US/admin_areas
-```
-
-**Response — 200 OK:**
-
-```json
-{
-  "admin_areas": ["CA", "WA"]
-}
-```
-
----
-
-##### 4. List Cities
-
-```
-GET /v1/admin_areas/{admin_area}/cities
-```
-
-**Description:** Returns all distinct cities for the given administrative area.
-
-**Example Request:**
-
-```
-GET /v1/admin_areas/WA/cities
-```
-
-**Response — 200 OK:**
-
-```json
-{
-  "cities": ["Bellevue", "Seattle", "Tacoma"]
-}
-```
-
----
-
-##### 5. List Street Names
-
-```
-GET /v1/streets?country={country}&admin_area={admin_area}&city={city}
-```
-
-**Description:** Returns all distinct street names for the given country, administrative area, and city. Used to populate the street name dropdown after a city is selected.
-
-**Query Parameters:**
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `country` | string | Yes | ISO 3166-1 alpha-2 country code |
-| `admin_area` | string | Yes | Administrative area name |
-| `city` | string | Yes | City name |
-
-**Example Request:**
-
-```
-GET /v1/streets?country=US&admin_area=WA&city=Seattle
-```
-
-**Response — 200 OK:**
-
-```json
-{
-  "streets": ["12th Ave", "Boren Ave N", "Pike St"]
-}
-```
-
----
-
-##### 6. List Street Numbers
-
-```
-GET /v1/streets/numbers?country={country}&admin_area={admin_area}&city={city}&street_name={street_name}
-```
-
-**Description:** Returns all distinct street numbers (house/building numbers) for the given street. Used to populate the street number dropdown after a street name is selected.
-
-**Query Parameters:**
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `country` | string | Yes | ISO 3166-1 alpha-2 country code |
-| `admin_area` | string | Yes | Administrative area name |
-| `city` | string | Yes | City name |
-| `street_name` | string | Yes | Street name |
-
-**Example Request:**
-
-```
-GET /v1/streets/numbers?country=US&admin_area=WA&city=Seattle&street_name=12th+Ave
-```
-
-**Response — 200 OK:**
-
-```json
-{
-  "street_numbers": ["1100", "1200", "901"]
-}
-```
-
----
-
-##### 8. Search Addresses
-
-```
-GET /v1/address
-```
-
-**Description:** Searches addresses using flexible query parameters. Supports country-specific and cross-country lookup.
-
-###### Example Requests
-
-**Search by country:**
-```
-GET /v1/address?country=US
-```
-
-**Search by name + country:**
-```
-GET /v1/address?country=US&name=John
-```
-
-**Cross-country search:**
-```
-GET /v1/address?postal_code=98101
-```
-
-**Query Parameters:**
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `name` | string | No | Prefix match against the `name` column only (e.g. `Ja` matches "James", "Jane") |
-| `address` | string | No | Partial address text — FULLTEXT matched across street, city, and administrative area |
-| `countries` | string | No | Comma-separated ISO country codes to restrict results (e.g. `US,CA,IN`) |
-| `country` | string | No | Exact ISO country code filter |
-| `admin_area` | string | No | Exact administrative area name filter |
-| `city` | string | No | Exact city name filter |
-| `postal_code` | string | No | Exact postal / ZIP / PIN code filter |
-| `limit` | integer | No | Results per page. Default: `25`. Max: `100`. |
-| `offset` | integer | No | Results to skip for pagination. Default: `0`. |
-
-**Response — 200 OK:**
-
-```json
-{
-  "data": [
-    {
-      "address_id": 1,
-      "name": "John Doe",
-      "street_number": "123",
-      "street_name": "Main St",
-      "address_line2": null,
-      "address_line3": null,
-      "city": "Seattle",
-      "administrative_area": "WA",
-      "postal_code": "98101",
-      "country_code": "US"
-    }
-  ],
-  "total": 142,
-  "limit": 25,
-  "offset": 0
-}
-```
-
-The `total` field is the count of all matching rows regardless of pagination. Clients can use `total`, `limit`, and `offset` to calculate navigation:
-
-```
-total_pages = ceil(total / limit)
-has_next    = offset + limit < total
-next_offset = offset + limit
-```
-
-**Error Responses:**
-
-| Status | Meaning |
-|--------|---------|
-| 400 | No search parameters provided |
-| 404 | No matching addresses |
-| 422 | Invalid pagination parameters (e.g. limit > 100) |
-| 500 | Internal server error |
-
----
-
-##### 9. Verify Address
-
-```
-GET /v1/address/verify
-```
-
-**Description:** Verifies that a complete address exists exactly once in the database, and returns it formatted according to the country's postal conventions. Intended for programmatic verification and third-party API consumers. `postal_code` is optional — omitting it enables the frontend to auto-resolve the postal code once a street number is selected.
-
-**Query Parameters:**
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `country` | string | Yes | ISO 3166-1 alpha-2 country code (e.g. `US`) |
-| `admin_area` | string | Yes | State, province, or territory name |
-| `city` | string | Yes | City name |
-| `street_number` | string | Yes | House / building number |
-| `street_name` | string | Yes | Street name |
-| `postal_code` | string | No | Postal / ZIP / PIN code — omit to auto-resolve |
-
-**Response — 200 OK (verified):**
-
-```json
-{
-  "status": "verified",
-  "address": {
-    "address_id": 42,
-    "name": "Jane Smith",
-    "street_number": "350",
-    "street_name": "Queen St W",
-    "address_line2": null,
-    "address_line3": null,
-    "city": "Toronto",
-    "administrative_area": "ON",
-    "postal_code": "M5V 3A4",
-    "country_code": "CA"
-  },
-  "formatted_address": "350 Queen St W\nToronto ON  M5V 3A4\nCanada"
-}
-```
-
-**Response — 200 OK (unverified, no match):**
-
-```json
-{
-  "status": "unverified",
-  "count": 0
-}
-```
-
-**Response — 200 OK (unverified, multiple matches sharing one postal code):**
-
-```json
-{
-  "status": "unverified",
-  "count": 3,
-  "postal_code": "98101"
-}
-```
-
-When all matching records share the same postal code, it is included so the frontend can auto-populate the field without requiring the user to know it.
-
-**Error Responses:**
-
-| Status | Meaning |
-|--------|---------|
-| 400 | Missing required parameters |
-| 500 | Internal server error |
-
----
-
-#### UI Wireframes
+The screenshots below are taken from the live application. The original UI design is available in [Figma](https://www.figma.com/make/qKxNLbLv9DTpPLFVwfJVWn/Address-Input-and-Search-UI?fullscreen=1&t=BEch5A1LObKWwAVT-1).
 
 ##### Feature: Verify Address Entered is Valid for a Specific Country
 
@@ -870,14 +463,15 @@ When all matching records share the same postal code, it is included so the fron
 - The goal is that the user can't enter an incorrect address for the validation form
 - UI alerts that the user has entered the address correctly and why
 
-![][wireframe_1]
-![][wireframe_2]
-![][wireframe_3]
-![][wireframe_4]
-![][wireframe_5]
-![][wireframe_6]
-![][wireframe_7]
-![][wireframe_8]
+![][screenshot_1]
+![][screenshot_2]
+![][screenshot_3]
+![][screenshot_4]
+![][screenshot_5]
+![][screenshot_6]
+![][screenshot_7]
+![][screenshot_8]
+![][screenshot_9]
 
 ---
 
@@ -894,21 +488,11 @@ When all matching records share the same postal code, it is included so the fron
 **Privacy Note — Name Display in Search Results:**
 When searching by address (partial street, city, etc.), names associated with matching records are **not displayed** in the result list. Names are only shown when the user explicitly searches by name. This is a deliberate privacy measure: surfacing personal names in response to a location-based query could expose resident identity information to users who did not specifically seek it.
 
-![][wireframe_9]
+![][screenshot_search_cross]
 
-![][wireframe_10]
+![][screenshot_search_pagination]
 
-![][wireframe_11]
-
-![][wireframe_12]
-
-![][wireframe_13]
-
-![][wireframe_14]
-
-![][wireframe_15]
-
-![][wireframe_16]
+![][screenshot_search_selected]
 
 ---
 
@@ -922,56 +506,50 @@ When searching by address (partial street, city, etc.), names associated with ma
 - API returns closest related addresses based on a search across selected countries
 - Results within 75 ms *(non-functional requirement)*
 
-![][wireframe_17]
-
-![][wireframe_18]
-
-![][wireframe_19]
-
-![][wireframe_20]
-
-![][wireframe_21]
-
-![][wireframe_22]
-
-![][wireframe_23]
-
-![][wireframe_24]
+![][screenshot_search_single]
 
 ---
 
 ## 3. Appendixes
 
+### Appendix A — Swagger API Documentation
+
+#### Address API (port 8000)
+
+[OpenAPI Spec (JSON)](openapi_address.json)
+
+![][swagger_address]
+
+#### Config API (port 8001)
+
+[OpenAPI Spec (JSON)](openapi_config.json)
+
+![][swagger_config]
+
+---
+
+[swagger_address]: png/swagger_address_api.png
+[swagger_config]: png/swagger_config_api.png
 [class_diagram]: png/class_diagram.png
-[context_diagram]: png/context_diagram.png
-[dfd_diagram]: png/dfd_diagram.png
+[context_diagram]: png/Level0DFD.png
+[dfd_diagram]: png/Level1DFD.png
 [seq_search]: png/MultiCountryCrossSearch.png
 [seq_form_population]: png/AddressFormPopulation.png
 [seq_form_submission]: png/AddressFormSubmission.png
+[c4_deployment]: png/C4_Depolyment.png
 [c4_1]: png/c4_1.png
 [c4_2]: png/c4_2.png
 [c4_3]: png/c4_3.png
-[wireframe_1]: png/wireframe_1.png
-[wireframe_2]: png/wireframe_2.png
-[wireframe_3]: png/wireframe_3.png
-[wireframe_4]: png/wireframe_4.png
-[wireframe_5]: png/wireframe_5.png
-[wireframe_6]: png/wireframe_6.png
-[wireframe_7]: png/wireframe_7.png
-[wireframe_8]: png/wireframe_8.png
-[wireframe_9]: png/wireframe_9.png
-[wireframe_10]: png/wireframe_10.png
-[wireframe_11]: png/wireframe_11.png
-[wireframe_12]: png/wireframe_12.png
-[wireframe_13]: png/wireframe_13.png
-[wireframe_14]: png/wireframe_14.png
-[wireframe_15]: png/wireframe_15.png
-[wireframe_16]: png/wireframe_16.png
-[wireframe_17]: png/wireframe_17.png
-[wireframe_18]: png/wireframe_18.png
-[wireframe_19]: png/wireframe_19.png
-[wireframe_20]: png/wireframe_20.png
-[wireframe_21]: png/wireframe_21.png
-[wireframe_22]: png/wireframe_22.png
-[wireframe_23]: png/wireframe_23.png
-[wireframe_24]: png/wireframe_24.png
+[screenshot_1]: <png/1. Select Country.png>
+[screenshot_2]: <png/2. Country Drop Down.png>
+[screenshot_3]: <png/3. Select State.png>
+[screenshot_4]: <png/4. State Drop Down.png>
+[screenshot_5]: <png/5. City Drop Down.png>
+[screenshot_6]: <png/6. Street Drop Down.png>
+[screenshot_7]: <png/7. Street Select.png>
+[screenshot_8]: <png/8. Enter Street Number.png>
+[screenshot_9]: <png/9. Click Verify Success.png>
+[screenshot_search_cross]: png/MultiCountryCrossSearch.png
+[screenshot_search_pagination]: <png/Multi Country Address pagination.png>
+[screenshot_search_selected]: <png/Selected Address renders.png>
+[screenshot_search_single]: <png/Single Country Name Search.png>

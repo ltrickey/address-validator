@@ -1,0 +1,60 @@
+@startuml
+left to right direction
+ 
+' Styling to match a clean DFD look
+skinparam BackgroundColor white
+skinparam Shadowing false
+skinparam RoundCorner 15
+ 
+skinparam usecase {
+    BackgroundColor white
+    BorderColor black
+}
+ 
+skinparam database {
+    BackgroundColor white
+    BorderColor black
+}
+ 
+skinparam rectangle {
+    BackgroundColor white
+    BorderColor black
+    FontStyle bold
+}
+ 
+' External Entities
+actor "End User" as user
+ 
+' Data Stores
+database "D1: Address Database\n(international_addresses)" as d1
+database "D2: Configuration Store\n(Country Rules)" as d2
+ 
+note top of d1 : Contains address_id, city,\npostal_code, country_code, etc.
+ 
+' System Boundary and Processes
+rectangle "International Address System" {
+    usecase "2.0\nSearch\nAddresses" as search
+    usecase "3.0\nValidate\nAddress" as validate
+    usecase "1.0\nGet Country\nConfiguration" as config
+}
+ 
+' --- Relationships for Process 1.0 ---
+user --> config : Selects Country
+config --> user : Render dynamic form
+config --> d2 : Request format rules
+d2 --> config : Return JSON format rules
+ 
+' --- Relationships for Process 2.0 ---
+user --> search : Enter partial address/name\n& select countries
+search --> user : Display search results
+search --> d1 : Query by name, country, etc.
+d1 --> search : Return matching records
+ 
+' --- Relationships for Process 3.0 ---
+user --> validate : Submit filled address form
+validate --> user : Show success/error UI alert
+validate --> d1 : Verify address existence
+d1 --> validate : Return match status
+ 
+@enduml
+ 

@@ -1,0 +1,40 @@
+@startuml
+left to right direction
+ 
+' Styling to match the lavender/blue theme
+skinparam usecase {
+    BackgroundColor #E8E8FF
+    BorderColor #9370DB
+}
+ 
+skinparam rectangle {
+    BackgroundColor #E8E8FF
+    BorderColor #9370DB
+}
+ 
+skinparam database {
+    BackgroundColor #E8E8FF
+    BorderColor #9370DB
+}
+ 
+skinparam arrow {
+    Color #333333
+    FontSize 12
+}
+ 
+' Defining the elements
+usecase "End User" as user
+rectangle "Address System" as system
+database "MySQL Database" as db
+ 
+' Relationships between User and System (Curved)
+user --> system : 1. Request Form / Search
+system --> user : 2. Form Config / Results
+user --> system : 3. Submit Address
+system --> user : 4. Validation Status
+ 
+' Relationships between System and Database (Curved)
+system --> db : 5. Read/Write Data
+db --> system : 6. Return Records
+@enduml
+ 
