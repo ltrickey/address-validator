@@ -239,6 +239,8 @@ export default function MultiCountrySearch() {
             </button>
           ) : null}
         </>
+      ) : !loading && (nameQuery.trim() || addressQuery.trim()) && selectedCountries.length > 0 ? (
+        <p className="hint">No results found.</p>
       ) : null}
     </section>
   );
