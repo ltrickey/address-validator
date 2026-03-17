@@ -29,11 +29,18 @@ class AddressDAL:
             params.append(name + "%")
 
         if address_text:
-            conditions.append(
-                "MATCH(street_number, street_name, address_line2, address_line3, "
-                "city, administrative_area) AGAINST(%s IN BOOLEAN MODE)"
-            )
-            params.append(address_text + "*")
+            if len(address_text) < 3:
+                like = "%" + address_text + "%"
+                conditions.append(
+                    "(street_number LIKE %s OR street_name LIKE %s OR city LIKE %s OR administrative_area LIKE %s)"
+                )
+                params.extend([like, like, like, like])
+            else:
+                conditions.append(
+                    "MATCH(street_number, street_name, address_line2, address_line3, "
+                    "city, administrative_area) AGAINST(%s IN BOOLEAN MODE)"
+                )
+                params.append(address_text + "*")
 
         # Exact filter conditions
         if country_code:
